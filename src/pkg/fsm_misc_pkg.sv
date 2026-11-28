@@ -39,31 +39,48 @@
  */
 package fsm_misc_pkg;
 
-    localparam int unsigned MISC_W = 8;
+import fsm_ctrl_pkg::*;
 
-    typedef logic [MISC_W-1:0] misc_vector_t;
+localparam int unsigned MISC_W = 8;
 
-    // Values are BIT INDICES, not selectable status-source encodings.
-    typedef enum logic [2:0] {
-        MISC_BIT_COUNT_LIM = 3'd0,
-        MISC_CYC_COUNT_LIM = 3'd1,
-        MISC_PATTERN_MATCH = 3'd2,
-        MISC_AUX0_LIM      = 3'd3,
-        MISC_AUX1_LIM      = 3'd4,
-        MISC_READY         = 3'd5,
-        MISC_FLAG0         = 3'd6,
-        MISC_FLAG1         = 3'd7
-    } misc_index_e;
+typedef logic [MISC_W-1:0] misc_vector_t;
 
-    typedef struct packed {
-        logic flag1;          // 7: partner's outgoing flag1
-        logic flag0;          // 6: own local flag0
-        logic ready;          // 5: direction-specific datapath readiness
-        logic aux1_lim;       // 4
-        logic aux0_lim;       // 3
-        logic pattern_match;  // 2: selected RX pattern or future CRC
-        logic cyc_count_lim;  // 1
-        logic bit_count_lim;  // 0
-    } misc_t;
+// Values are BIT INDICES, not selectable status-source encodings.
+typedef enum logic [2:0] {
+    MISC_BIT_COUNT_LIM = 3'd0,
+    MISC_CYC_COUNT_LIM = 3'd1,
+    MISC_PATTERN_MATCH = 3'd2,
+    MISC_AUX0_LIM      = 3'd3,
+    MISC_AUX1_LIM      = 3'd4,
+    MISC_READY         = 3'd5,
+    MISC_FLAG0         = 3'd6,
+    MISC_FLAG1         = 3'd7
+} misc_index_e;
+
+// Common view of action[15:3] in RX and TX directions.
+// Keep the reserved gap, TBD for future use.
+typedef struct packed {
+    flag_cmd_e  flag1_cmd;    // 15:14
+    flag_cmd_e  flag0_cmd;    // 13:12
+    logic [1:0] reserved2;    // 11:10: ignored
+    aux_cmd_e   aux1_cmd;     // 9:8
+    aux_cmd_e   aux0_cmd;     // 7:6
+    cycle_cmd_e cycle_cmd;    // 5:4
+    logic       bit_clear;    // 3
+} misc_action_t;
+
+localparam int unsigned MISC_ACTION_LSB = 3;
+localparam int unsigned MISC_ACTION_W   = $bits(misc_action_t);
+
+typedef struct packed {
+    logic flag1;          // 7: partner's outgoing flag1
+    logic flag0;          // 6: own local flag0
+    logic ready;          // 5: direction-specific datapath readiness
+    logic aux1_lim;       // 4
+    logic aux0_lim;       // 3
+    logic pattern_match;  // 2: selected RX pattern or future CRC
+    logic cyc_count_lim;  // 1
+    logic bit_count_lim;  // 0
+} misc_t;
 
 endpackage

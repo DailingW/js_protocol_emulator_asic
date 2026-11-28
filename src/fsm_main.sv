@@ -6,19 +6,26 @@ module fsm_main (
 
     input logic [7:0] uio_in,               // input pads
 
+    output logic [5:0] state_rx,              // 64 states
+    output logic [5:0] state_tx,              // 64 states
+
     // Single-port state memory; addresses select one of 64 128-bit words.
     // Keep this interface explicit until the FSM fetch/loader logic is added.
-    input logic state_mem_en,
-    input logic state_mem_we,
-    input logic [5:0] state_mem_addr,
-    input logic [127:0] state_mem_wdata,
-    input logic [127:0] state_mem_wmask,    // 1 = write this bit
-    output wire [127:0] state_word,        // clocked SRAM read output
-    output wire state_word_valid,
+    input logic state_mem_rx_en,
+    input logic state_mem_rx_we,
+    input logic [5:0] state_mem_rx_addr,
+    input logic [127:0] state_mem_rx_wdata,
+    input logic [127:0] state_mem_rx_wmask,    // 1 = write this bit
+    output wire [127:0] state_word_rx,        // clocked SRAM read output
+    output wire state_word_rx_valid,
 
-    output logic [5:0] state,              // 64 states
-    output logic [15:0] count,
-    output logic [15:0] timer
+    input logic state_mem_tx_en,
+    input logic state_mem_tx_we,
+    input logic [5:0] state_mem_tx_addr,
+    input logic [127:0] state_mem_tx_wdata,
+    input logic [127:0] state_mem_tx_wmask,    // 1 = write this bit
+    output wire [127:0] state_word_tx,        // clocked SRAM read output
+    output wire state_word_tx_valid
 );
 
 // SRAM memory
@@ -36,16 +43,28 @@ module fsm_main (
 // rising edge with state_word_valid high; writes/idle hold state_word.
 // Reset blocks accesses without clearing SRAM. Program words before use.
 // The future fetch controller must account for the synchronous read latency.
-sram_logic u_state_mem (
+sram_logic u_state_mem_rx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(state_mem_en),
-    .we(state_mem_we),
-    .word_addr(state_mem_addr),
-    .wdata(state_mem_wdata),
-    .wmask(state_mem_wmask),
-    .rdata(state_word),
-    .rvalid(state_word_valid)
+    .en(state_mem_rx_en),
+    .we(state_mem_rx_we),
+    .word_addr(state_mem_rx_addr),
+    .wdata(state_mem_rx_wdata),
+    .wmask(state_mem_rx_wmask),
+    .rdata(state_word_rx),
+    .rvalid(state_word_rx_valid)
+);
+
+sram_logic u_state_mem_tx (
+    .clk(clk),
+    .rst_n(rst_n),
+    .en(state_mem_tx_en),
+    .we(state_mem_tx_we),
+    .word_addr(state_mem_tx_addr),
+    .wdata(state_mem_tx_wdata),
+    .wmask(state_mem_tx_wmask),
+    .rdata(state_word_tx),
+    .rvalid(state_word_tx_valid)
 );
 
 logic [7:0] uio_in_prev;  // last sampled pad state
@@ -64,6 +83,7 @@ always_ff @(posedge clk or negedge rst_n) begin
     end
 end
 
-// FSM logic goes here
+// FSM datapath
+
 
 endmodule
