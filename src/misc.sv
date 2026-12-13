@@ -12,15 +12,20 @@ module misc import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     // Supply zero when no bits were accepted. bit_clear wins on the same edge.
     input logic [3:0] bit_count_inc,
 
-    // User setup interface: one write latches all limits and the cycle preset.
-    // Writes are accepted only while !en; action execution never changes them.
-    // The future boot/CSR decoder supplies these parallel configuration values.
+    // One setup write latches all limits and seeds the live counters and flags.
+    // Writes are accepted only while !en.
     input logic cfg_we,
     input logic [15:0] cfg_bit_cnt_lim,
     input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_lim,
-    input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset,
+    // input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset,
     input logic [15:0] cfg_aux0_cnt_lim,
     input logic [15:0] cfg_aux1_cnt_lim,
+    input logic [15:0] cfg_bit_cnt,
+    input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt,
+    input logic [15:0] cfg_aux0_cnt,
+    input logic [15:0] cfg_aux1_cnt,
+    input logic cfg_flag0,
+    input logic cfg_flag1,
 
     // These are live status inputs, independent of the selected action.
     // Both instances receive the same RX selected-match result (zero for
@@ -40,7 +45,8 @@ wire _unused = &{1'b0, action[ACTION_W-1:MISC_ACTION_LSB+MISC_ACTION_W],
                 action[MISC_ACTION_LSB-1:0], misc_action.reserved2};
 
 logic [15:0] bit_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
-logic [CYCLE_CNT_W-1:0] cyc_cnt_lim, cyc_cnt_preset;
+logic [CYCLE_CNT_W-1:0] cyc_cnt_lim;
+// logic [CYCLE_CNT_W-1:0] cyc_cnt_preset;
 logic [15:0] bit_cnt, aux0_cnt, aux1_cnt;
 logic [CYCLE_CNT_W-1:0] cyc_cnt;
 logic flag0;
@@ -49,13 +55,13 @@ always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         bit_cnt_lim <= '0;
         cyc_cnt_lim <= '0;
-        cyc_cnt_preset <= '0;
+        // cyc_cnt_preset <= '0;
         aux0_cnt_lim <= '0;
         aux1_cnt_lim <= '0;
     end else if (cfg_we && !en) begin
         bit_cnt_lim <= cfg_bit_cnt_lim;
         cyc_cnt_lim <= cfg_cyc_cnt_lim;
-        cyc_cnt_preset <= cfg_cyc_cnt_preset;
+        // cyc_cnt_preset <= cfg_cyc_cnt_preset;
         aux0_cnt_lim <= cfg_aux0_cnt_lim;
         aux1_cnt_lim <= cfg_aux1_cnt_lim;
     end
@@ -71,6 +77,13 @@ always_ff @(posedge clk or negedge rst_n) begin
         aux1_cnt <= '0;
         flag0 <= 1'b0;
         flag1_out <= 1'b0;
+    end else if (cfg_we && !en) begin
+        bit_cnt <= cfg_bit_cnt;
+        cyc_cnt <= cfg_cyc_cnt;
+        aux0_cnt <= cfg_aux0_cnt;
+        aux1_cnt <= cfg_aux1_cnt;
+        flag0 <= cfg_flag0;
+        flag1_out <= cfg_flag1;
     end else if (en) begin
         if (misc_action.bit_clear)
             bit_cnt <= '0;
@@ -80,7 +93,7 @@ always_ff @(posedge clk or negedge rst_n) begin
         case (misc_action.cycle_cmd)
             CYCLE_INCREMENT:   cyc_cnt <= cyc_cnt + 1'b1;
             CYCLE_CLEAR:       cyc_cnt <= '0;
-            CYCLE_LOAD_PRESET: cyc_cnt <= cyc_cnt_preset;
+            // CYCLE_LOAD_PRESET: cyc_cnt <= cyc_cnt_preset;
             default: ;  // HOLD
         endcase
 

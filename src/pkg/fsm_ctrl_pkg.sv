@@ -162,7 +162,8 @@ typedef struct packed {
     cycle_cmd_e cycle_cmd;    // 5:4
     logic       bit_clear;    // 3: overrides automatic bit-count increment
     logic       reset_data;   // 2: cancel pending RX data; not a FIFO flush
-    logic       commit;       // 1: downstream RX-buffer commit request
+    logic       commit;       // 1: downstream RX-buffer commit request 
+                              // [NOT REALLY USED, BITS ARE JUST STREAMED THROUGH]
     logic       capture;      // 0: request a pad snapshot if RX is ready
 } rx_action_t;
 
@@ -197,5 +198,16 @@ typedef struct packed {
 } cfg_word;
 
 typedef cfg_word cfg_word_t;  // Preserve the original name and a _t alias.
+
+// Setup values for one direction of the parallel CSR write in fsm_main.
+typedef struct packed {
+    logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
+    logic [2:0]      width;          // Number of lanes minus one.
+    logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
+    logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
+    logic            flag0, flag1;
+    logic [31:0]     pattern;
+    state_t          state_cnt;
+} fsm_csr_t;
 
 endpackage

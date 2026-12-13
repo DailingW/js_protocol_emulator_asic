@@ -33,9 +33,14 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     logic cfg_we = 1'b0;
     logic [15:0] cfg_bit_cnt_lim = '0;
     logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_lim = '0;
-    logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset = '0;
     logic [15:0] cfg_aux0_cnt_lim = '0;
     logic [15:0] cfg_aux1_cnt_lim = '0;
+    logic [15:0] cfg_bit_cnt = '0;
+    logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt = '0;
+    logic [15:0] cfg_aux0_cnt = '0;
+    logic [15:0] cfg_aux1_cnt = '0;
+    logic cfg_flag0 = 1'b0;
+    logic cfg_flag1 = 1'b0;
     logic ready = 1'b0;
     logic pattern_match = 1'b0;
     logic partner_flag1 = 1'b0;
@@ -69,7 +74,6 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
 
         cfg_bit_cnt_lim = 16'd9;
         cfg_cyc_cnt_lim = CYCLE_CNT_W'(3);
-        cfg_cyc_cnt_preset = CYCLE_CNT_W'(2);
         cfg_aux0_cnt_lim = 16'd2;
         cfg_aux1_cnt_lim = 16'd3;
         cfg_we = 1'b1;
@@ -79,7 +83,6 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         // Changing the input values without a write must not change saved setup.
         cfg_bit_cnt_lim = 0;
         cfg_cyc_cnt_lim = 0;
-        cfg_cyc_cnt_preset = 0;
         cfg_aux0_cnt_lim = 0;
         cfg_aux1_cnt_lim = 0;
 
@@ -163,18 +166,36 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         repeat (4) tick();
         check(0, 0, "reserved aux commands hold below limits");
 
-        rx = '0;
-        rx.cycle_cmd = CYCLE_LOAD_PRESET;
-        action = rx;
+        en = 0;
+        cfg_bit_cnt_lim = 9;
+        cfg_cyc_cnt_lim = 3;
+        cfg_aux0_cnt_lim = 2;
+        cfg_aux1_cnt_lim = 3;
+        cfg_bit_cnt = 9;
+        cfg_cyc_cnt = 2;
+        cfg_aux0_cnt = 2;
+        cfg_aux1_cnt = 3;
+        cfg_flag0 = 1;
+        cfg_flag1 = 1;
+        cfg_we = 1;
         tick();
-        check(0, 0, "preset loads saved count 2, below saved limit 3");
+        check(8'h59, 1, "setup write seeds live counts and flags");
+        cfg_we = 0;
+        cfg_bit_cnt = 0;
+        cfg_cyc_cnt = 0;
+        cfg_aux0_cnt = 0;
+        cfg_aux1_cnt = 0;
+        cfg_flag0 = 0;
+        cfg_flag1 = 0;
+        en = 1;
+        rx = '0;
         rx.cycle_cmd = CYCLE_INCREMENT;
         action = rx;
         tick();
-        check(8'h02, 0, "increment after preset reaches saved limit");
+        check(8'h5b, 1, "increment after setup reaches saved limit");
         action = '0;
         repeat (3) tick();
-        check(8'h02, 0, "all HOLD commands retain state");
+        check(8'h5b, 1, "all HOLD commands retain state");
 
         if (CYCLE_CNT_W > 16) begin
             en = 0;
@@ -182,14 +203,11 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
             cfg_aux0_cnt_lim = 1;
             cfg_aux1_cnt_lim = 1;
             cfg_cyc_cnt_lim = CYCLE_CNT_W'(24'h010001);
-            cfg_cyc_cnt_preset = CYCLE_CNT_W'(24'h00ffff);
+            cfg_cyc_cnt = CYCLE_CNT_W'(24'h00ffff);
             cfg_we = 1;
             tick();
             cfg_we = 0;
             en = 1;
-            rx.cycle_cmd = CYCLE_LOAD_PRESET;
-            action = rx;
-            tick();
             check(0, 0, "24-bit limit is above 65535");
             rx.cycle_cmd = CYCLE_INCREMENT;
             action = rx;
@@ -205,16 +223,13 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         cfg_aux0_cnt_lim = '1;
         cfg_aux1_cnt_lim = '1;
         cfg_cyc_cnt_lim = '1;
-        cfg_cyc_cnt_preset = '1;
+        cfg_cyc_cnt = '1;
         cfg_we = 1;
         tick();
         cfg_we = 0;
         en = 1;
         rx = '0;
-        rx.cycle_cmd = CYCLE_LOAD_PRESET;
-        action = rx;
-        tick();
-        check(8'h02, 0, "full-width cycle preset and limit, including high 24 bits");
+        check(8'h02, 0, "full-width cycle count and limit, including high 24 bits");
         rx.cycle_cmd = CYCLE_INCREMENT;
         action = rx;
         tick();
@@ -235,7 +250,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         en = 0;
         cfg_bit_cnt_lim = 0;
         cfg_cyc_cnt_lim = 0;
-        cfg_cyc_cnt_preset = 0;
+        cfg_cyc_cnt = 0;
         cfg_aux0_cnt_lim = 0;
         cfg_aux1_cnt_lim = 0;
         cfg_we = 1;
@@ -246,7 +261,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         tick();
         check(8'h1b, 0, "zero limits after increments");
 
-        // Reset must clear flags, counts, setup, and preset asynchronously.
+        // Reset must clear flags, counts, and limits asynchronously.
         rx.flag0_cmd = FLAG_SET;
         rx.flag1_cmd = FLAG_SET;
         action = rx;
@@ -272,7 +287,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         rx.cycle_cmd = CYCLE_LOAD_PRESET;
         action = rx;
         tick();
-        check(0, 0, "reset cleared old maximum preset");
+        check(0, 0, "cycle preset action holds the count while preset support is disabled");
         en = 0;
         done = 1;
     end
