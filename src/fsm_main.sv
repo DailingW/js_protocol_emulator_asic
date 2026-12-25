@@ -90,16 +90,46 @@ always_ff @(posedge clk or negedge rst_n) begin
     end
 end
 
-// Flip Flop CSRs (?)
-// - Bit order map 8x 3b per FSM, 48b total
-// - Counter 4x 16b per FSM, 128b total
-// - Counter limit 4x 16b per FSM, 128b total
-// - (optional) Counter alternate limits 4x 16b per counter limit, 256b total
-// - RX pattern match register 32b per FSM, 64b total
-// - State counter 6b per FSM, 12b total
-// - Flags, 2b per FSM, 4b total
-// - Datapath width, 3b per FSM, 6b total
-// - TX pad output-enable mask, 8b
+/*
+Flip Flop CSRs (per fsm_main, 1 RX + 1 TX FSM)
+Initialization: write cfg_rx, cfg_tx and cfg_uio_oe with cfg_we while both FSMs are disabled.
+  - Bit order map, 8x 3b per FSM, 48b total (data lane to physical pad)
+  - RX/TX datapath width, 3b per FSM, 6b total (number of data lanes minus one)
+  - Initial bit, cycle, aux0, aux1 counter values, 4x 16b per FSM, 128b total
+  - Respective counter limits, 4x 16b per FSM, 128b total
+  - Pattern word, 32b per FSM, 64b total (current matcher placeholders)
+  - Initial state counter, 6b per FSM, 12b total
+  - Initial flags, 2b per FSM, 4b total (local flag and outgoing handshake flag)
+  - TX data pad output-enable mask, 8b
+  Total: cfg_rx (195b) + cfg_tx (195b) + cfg_uio_oe (8b) = 398b
+ 
+Additional initialization CSRs (planned):
+  - Clock pad index (3b) and enable (1b), 4b
+  - Control pad index (3b) and enable (1b), 4b (e.g. CS_N)
+  - Initial clock and control output levels, 2x 1b, 2b total
+  - Open-drain enable mask, 8b (e.g. I2C)
+  - RX pattern matcher (proposed): 3x (32b value + 32b mask + 6b length), 210b total;
+    replaces the current 64b pattern-word placeholders
+  - (optional) Cycle counter preset, 16b per FSM, 32b total (CYCLE_LOAD_PRESET)
+  - (optional) Alternate counter limits, 4x 16b per FSM, 128b per additional bank
+  - (optional) Manual control-pad override enable/value, 2b (initialize override disabled)
+ 
+SPI controller registers: RX/TX run enables, 2b per instance (initialize disabled),
+and instance selector, 1b for two instances. SRAM programming and runtime
+status (FIFO levels, done/event, overflow/underrun, pad conflicts) are separate.
+
+TX modes (selected through tx_width and bit_order_map):
+  - Serial (width = 0): stream one payload bit per accepted advance, e.g. UART or SPI.
+  - Parallel (width = 1..7): assemble 2..8 payload bits and launch them together.
+        - Width = 7 also supports a raw 8b pad image packaged by the host, assembled
+          over eight clk cycles with each bit mapped to its desired output pad.
+  - Planned clock_cmd and control_level actions drive the configured clock/control
+    pads independently of payload data (e.g. SCLK/CS_N). Keep their pad assignments
+    outside the active data-pad map. Host supplies payload, timing and start control.
+  - Planned data_mode action selects payload, constant 0/1, or release on data pads
+    (e.g. UART start/stop bits or I2C turnaround).
+  - Generalized READY/VALID/BUSY-to-pad routing deferred for now.
+ */
 
 logic [2:0] rx_width, tx_width;
 logic [7:0][2:0] bit_order_map_rx, bit_order_map_tx;
