@@ -17,7 +17,7 @@ module misc import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     input logic cfg_we,
     input logic [15:0] cfg_bit_cnt_lim,
     input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_lim,
-    // input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset,
+    input logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset,
     input logic [15:0] cfg_aux0_cnt_lim,
     input logic [15:0] cfg_aux1_cnt_lim,
     input logic [15:0] cfg_bit_cnt,
@@ -46,7 +46,7 @@ wire _unused = &{1'b0, action[ACTION_W-1:MISC_ACTION_LSB+MISC_ACTION_W],
 
 logic [15:0] bit_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
 logic [CYCLE_CNT_W-1:0] cyc_cnt_lim;
-// logic [CYCLE_CNT_W-1:0] cyc_cnt_preset;
+logic [CYCLE_CNT_W-1:0] cyc_cnt_preset;
 logic [15:0] bit_cnt, aux0_cnt, aux1_cnt;
 logic [CYCLE_CNT_W-1:0] cyc_cnt;
 logic flag0;
@@ -55,13 +55,13 @@ always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         bit_cnt_lim <= '0;
         cyc_cnt_lim <= '0;
-        // cyc_cnt_preset <= '0;
+        cyc_cnt_preset <= '0;
         aux0_cnt_lim <= '0;
         aux1_cnt_lim <= '0;
     end else if (cfg_we && !en) begin
         bit_cnt_lim <= cfg_bit_cnt_lim;
         cyc_cnt_lim <= cfg_cyc_cnt_lim;
-        // cyc_cnt_preset <= cfg_cyc_cnt_preset;
+        cyc_cnt_preset <= cfg_cyc_cnt_preset;
         aux0_cnt_lim <= cfg_aux0_cnt_lim;
         aux1_cnt_lim <= cfg_aux1_cnt_lim;
     end
@@ -93,7 +93,7 @@ always_ff @(posedge clk or negedge rst_n) begin
         case (misc_action.cycle_cmd)
             CYCLE_INCREMENT:   cyc_cnt <= cyc_cnt + 1'b1;
             CYCLE_CLEAR:       cyc_cnt <= '0;
-            // CYCLE_LOAD_PRESET: cyc_cnt <= cyc_cnt_preset;
+            CYCLE_LOAD_PRESET: cyc_cnt <= cyc_cnt_preset;
             default: ;  // HOLD
         endcase
 

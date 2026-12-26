@@ -29,13 +29,18 @@ class RxReference:
         self.mapping = mapping
         self.bits = deque()
 
-    def outputs(self, enabled, ready):
+    def outputs(self, enabled, ready, reset_data=False):
+        if enabled and reset_data:
+            return False, False, 0
         in_ready = enabled and (not self.bits or (len(self.bits) == 1 and ready))
         valid = enabled and bool(self.bits)
         return bool(in_ready), bool(valid), self.bits[0] if valid else 0
 
-    def advance(self, enabled, accepted, emitted, data):
+    def advance(self, enabled, accepted, emitted, data, reset_data=False):
         if not enabled:
+            return
+        if reset_data:
+            self.bits.clear()
             return
         if emitted:
             self.bits.popleft()
@@ -58,15 +63,21 @@ class TxReference:
         self.word = None
         self.mask = sum(1 << pad for pad in mapping[:width])
 
-    def outputs(self, enabled, ready):
+    def outputs(self, enabled, ready, reset_data=False):
+        if enabled and reset_data:
+            return False, False, 0
         in_ready = enabled and (self.word is None or ready)
         # TX valid reports stored group availability even while paused.
         # Launch acceptance is separately qualified by enable.
         valid = self.word is not None
         return bool(in_ready), bool(valid), self.word if valid else 0
 
-    def advance(self, enabled, accepted, emitted, data):
+    def advance(self, enabled, accepted, emitted, data, reset_data=False):
         if not enabled:
+            return
+        if reset_data:
+            self.bits.clear()
+            self.word = None
             return
         if emitted:
             self.word = None
@@ -127,8 +138,9 @@ class StreamBench:
             "pads must update on a valid/ready launch and otherwise hold"
         )
 
-    def check(self, enabled, ready, phase):
-        expected_ready, expected_valid, expected_data = self.model.outputs(enabled, ready)
+    def check(self, enabled, ready, phase, reset_data=False):
+        expected_ready, expected_valid, expected_data = self.model.outputs(enabled, ready, reset_data)
+        capacity_ready, group_available, _ = self.model.outputs(enabled, ready)
         context = (
             f"{self.direction} width={self.width} map={self.mapping} "
             f"cycle={self.cycle} {phase}"
@@ -142,15 +154,18 @@ class StreamBench:
             f"{context}: output valid={actual_valid}, expected {int(expected_valid)}"
         )
         if self.direction == "tx":
+            assert int(self.dut.tx_group_available.value) == group_available, context
             # A complete group is staged internally. Public pads update only
             # AFTER its valid/ready edge, not when output valid first asserts.
             self.check_pads(context)
-        elif expected_valid:
-            actual_data = int(self.out_data.value)
-            assert actual_data == expected_data, (
-                f"{context}: output=0x{actual_data:02x}, "
-                f"expected 0x{expected_data:02x}"
-            )
+        else:
+            assert int(self.dut.rx_capacity_ready.value) == capacity_ready, context
+            if expected_valid:
+                actual_data = int(self.out_data.value)
+                assert actual_data == expected_data, (
+                    f"{context}: output=0x{actual_data:02x}, "
+                    f"expected 0x{expected_data:02x}"
+                )
 
     async def reset(self, width=8, mapping=IDENTITY):
         assert 1 <= width <= 8
@@ -165,6 +180,7 @@ class StreamBench:
 
         self.dut.clk.value = 0
         self.dut.rst_n.value = 1
+        self.dut.reset_data.value = 0
         self.en.value = 1
         self.in_valid.value = 0
         self.out_ready.value = 0
@@ -188,14 +204,15 @@ class StreamBench:
         await Timer(2, unit="ns")
         self.check(True, False, "reset released")
 
-    async def step(self, *, valid=0, data=0, ready=1, enabled=1):
+    async def step(self, *, valid=0, data=0, ready=1, enabled=1, reset_data=0):
         self.dut.clk.value = 0
         self.en.value = enabled
+        self.dut.reset_data.value = reset_data
         self.in_valid.value = valid
         self.out_ready.value = ready
         self.in_data.value = data
         await Timer(10, unit="ns")
-        self.check(bool(enabled), bool(ready), "before rising edge")
+        self.check(bool(enabled), bool(ready), "before rising edge", bool(reset_data))
         accepted = bool(enabled and valid and int(self.in_ready.value))
         emitted = bool(enabled and ready and int(self.out_valid.value))
         output = int(self.out_data.value) if emitted and self.direction == "rx" else 0
@@ -209,9 +226,9 @@ class StreamBench:
             # retain any known previous value, including across later groups.
             self.pad_known_mask = (self.pad_known_mask & ~oe) | written_mask
         self.dut.clk.value = 1
-        self.model.advance(bool(enabled), accepted, emitted, data)
+        self.model.advance(bool(enabled), accepted, emitted, data, bool(reset_data))
         await Timer(10, unit="ns")
-        self.check(bool(enabled), bool(ready), "after rising edge")
+        self.check(bool(enabled), bool(ready), "after rising edge", bool(reset_data))
         if emitted and self.direction == "tx":
             output, _ = self.read_pads()
         transfer = Transfer(self.cycle, accepted, emitted, output)

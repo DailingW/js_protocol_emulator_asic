@@ -33,6 +33,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     logic cfg_we = 1'b0;
     logic [15:0] cfg_bit_cnt_lim = '0;
     logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_lim = '0;
+    logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset = '0;
     logic [15:0] cfg_aux0_cnt_lim = '0;
     logic [15:0] cfg_aux1_cnt_lim = '0;
     logic [15:0] cfg_bit_cnt = '0;
@@ -67,8 +68,8 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         done = 1'b0;
         if ($bits(rx_action_t) != ACTION_W || $bits(tx_action_t) != ACTION_W ||
             $bits(cfg_word_t) != 128 || $bits(rx_pattern_csr_t) != 70 ||
-            $bits(rx_fsm_csr_t) != 373 ||
-            $bits(tx_fsm_csr_t) != 212)
+            $bits(rx_fsm_csr_t) != 389 ||
+            $bits(tx_fsm_csr_t) != 228)
             $fatal(1, "Unexpected action, state word, or CSR width");
         tx = '0;
         tx.control_level = 4'b1010;
@@ -219,6 +220,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
             cfg_aux1_cnt_lim = 1;
             cfg_cyc_cnt_lim = CYCLE_CNT_W'(24'h010001);
             cfg_cyc_cnt = CYCLE_CNT_W'(24'h00ffff);
+            cfg_cyc_cnt_preset = CYCLE_CNT_W'(24'h010000);
             cfg_we = 1;
             tick();
             cfg_we = 0;
@@ -230,6 +232,14 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
             check(0, 0, "24-bit increment crosses 65535 without wrapping");
             tick();
             check(8'h02, 0, "24-bit counter reaches limit 65537");
+            rx.cycle_cmd = CYCLE_LOAD_PRESET;
+            action = rx;
+            tick();
+            check(0, 0, "24-bit preset preserves upper bits");
+            rx.cycle_cmd = CYCLE_INCREMENT;
+            action = rx;
+            tick();
+            check(8'h02, 0, "24-bit preset reaches its limit after one increment");
         end
 
         // Check unsigned max comparisons and natural wrap without forcing registers.
@@ -289,12 +299,14 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         tick();
         rst_n = 1;
         cfg_bit_cnt_lim = 1;
-        cfg_cyc_cnt_lim = CYCLE_CNT_W'(1);
+        cfg_cyc_cnt_lim = CYCLE_CNT_W'(50);
+        cfg_cyc_cnt_preset = CYCLE_CNT_W'(25);
         cfg_aux0_cnt_lim = 1;
         cfg_aux1_cnt_lim = 1;
         cfg_we = 1;
         tick();
         cfg_we = 0;
+        cfg_cyc_cnt_preset = CYCLE_CNT_W'(49);
         check(0, 0, "new nonzero limits reveal reset counts");
         en = 1;
         bit_count_inc = 0;
@@ -302,7 +314,17 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         rx.cycle_cmd = CYCLE_LOAD_PRESET;
         action = rx;
         tick();
-        check(0, 0, "cycle preset action holds the count while preset support is disabled");
+        check(0, 0, "cycle preset loads the configured half-bit value");
+        rx.cycle_cmd = CYCLE_INCREMENT;
+        action = rx;
+        repeat (24) tick();
+        check(0, 0, "cycle count remains below the limit before the sample point");
+        tick();
+        check(8'h02, 0, "cycle preset reaches the configured limit after 25 increments");
+        rx.cycle_cmd = CYCLE_LOAD_PRESET;
+        action = rx;
+        tick();
+        check(0, 0, "preset reload restarts timing");
         en = 0;
         done = 1;
     end

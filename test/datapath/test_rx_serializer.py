@@ -96,6 +96,23 @@ async def reset_aborts_every_partial_snapshot(dut):
 
 
 @cocotb.test()
+async def reset_data_discards_pending_snapshot_without_transfer(dut):
+    bench = StreamBench(dut, "rx")
+    for width in range(1, 9):
+        for consumed in range(width):
+            await bench.reset(width, SCRAMBLED)
+            await bench.step(valid=1, data=0xA5, ready=0)
+            for _ in range(consumed):
+                await bench.step()
+            await bench.step(valid=1, data=0xFF, enabled=0, reset_data=1)
+            assert bench.model.pending
+            aborted = await bench.step(valid=1, data=0xFF, reset_data=1)
+            assert not aborted.accepted and not aborted.emitted
+            assert not bench.model.pending
+            await stream_rx(bench, [0x5A, 0x96])
+
+
+@cocotb.test()
 async def pause_preserves_every_remaining_snapshot_lane(dut):
     bench = StreamBench(dut, "rx")
     for width in range(1, 9):

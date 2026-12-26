@@ -109,6 +109,10 @@ waiting to launch. Source valid and sink ready may remain high during a
 pause without causing transfers. Configuration stays unchanged while paused.
 Active-low reset separately discards stream state asynchronously. TX's pad
 register has no specified reset value and is not required to reset to zero.
+While enabled, `reset_data` discards the pending snapshot or staged group and
+prevents both input and output transfers on that edge. TX's launched pad data
+is retained. `rx_capacity_ready` and `tx_group_available` describe the stored
+state independently of the cancellation action.
 
 RX stores one accepted pad snapshot, then emits `snapshot[index_map[i]]`
 for i=0 through N-1. The last bit may be consumed on the same edge as the
@@ -136,7 +140,7 @@ must remain defined. Values written to enabled, unmapped pads are not
 specified. RX allows repeated map entries; TX tests use permutations to
 avoid ambiguous writes to the same pad. Checks use only public ports.
 
-RX includes eight tests; TX includes nine:
+RX includes nine tests; TX includes ten:
 
 | Coverage | Checks |
 | --- | --- |
@@ -146,6 +150,7 @@ RX includes eight tests; TX includes nine:
 | Downstream backpressure | Stable stalled data/valid, no lost data or overwrite, immediate recovery; RX stalls every lane |
 | Source gaps | RX snapshot isolation from changing live pads; TX gaps before every lane, including the last |
 | Reset aborts | Reset at every RX lane and every TX partial/complete group, fresh frame starts at lane zero |
+| Runtime data cancellation | Active cancellation at every lane, simultaneous transfers suppressed, ignored during pause, TX pad levels retained |
 | Pause/resume | One- and four-cycle pauses at every RX lane and every TX partial/complete group, no transfers while paused, exact continuation, preserved TX pads |
 | TX registered pads | Data checked after launch, output-enable masks, disabled-pad retention, pad stability between launches |
 | Seeded random traffic | Legal producer behavior, source bubbles, short and long sink stalls, per-cycle scoreboard, transfer accounting |

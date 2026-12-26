@@ -5,6 +5,7 @@ module tb_rx_serializer;
     reg clk;
     reg rst_n;
     reg rx_en;
+    reg reset_data;
     reg [2:0] rx_width;
     reg [7:0] uio_in;
     reg [23:0] index_map_flat;
@@ -14,6 +15,7 @@ module tb_rx_serializer;
     wire rx_in_stream_ready;
     wire rx_out_stream;
     wire rx_out_stream_valid;
+    wire rx_capacity_ready;
 
     // A packed bridge lets cocotb drive unpacked input arrays on Icarus.
     // Lane zero occupies bits [2:0]; no DUT behavior is changed here.

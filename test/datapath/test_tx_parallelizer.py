@@ -90,6 +90,23 @@ async def completed_output_stalls_without_loss_and_replaces_on_same_edge(dut):
 
 
 @cocotb.test()
+async def reset_data_discards_partial_and_complete_groups_without_launch(dut):
+    bench = StreamBench(dut, "tx")
+    for width in range(1, 9):
+        for collected in range(1, width + 1):
+            await bench.reset(width, SCRAMBLED)
+            await stream_tx(bench, mapped_bits(0xA5, width, SCRAMBLED))
+            for bit in mapped_bits(0x5A, width, SCRAMBLED)[:collected]:
+                await bench.step(valid=1, data=bit, ready=0)
+            await bench.step(valid=1, data=1, enabled=0, reset_data=1)
+            assert bench.model.pending
+            aborted = await bench.step(valid=1, data=1, reset_data=1)
+            assert not aborted.accepted and not aborted.emitted
+            assert not bench.model.pending
+            await stream_tx(bench, mapped_bits(0x96, width, SCRAMBLED))
+
+
+@cocotb.test()
 async def reset_aborts_partial_and_complete_groups(dut):
     bench = StreamBench(dut, "tx")
     for width in range(1, 9):
