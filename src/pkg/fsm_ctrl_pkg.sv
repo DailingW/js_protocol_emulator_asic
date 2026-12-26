@@ -16,8 +16,8 @@
  *   A2: LUT1 false, LUT2 true     -> jump_target2
  *   A3: both false               -> hold, or increment if default_advance
  *
- * action[i] = {A1[i], A2[i], A3[i]}.
- * Select one branch column to obtain one 23-bit RX or TX action.
+ * action[0] = A1, action[1] = A2, action[2] = A3.
+ * Select one branch to obtain its 23-bit RX or TX action.
  * Actions execute on every enabled system-clock edge, including self-loops.
  * Toggles, events, and transfer requests therefore need event qualification.
  *
@@ -30,16 +30,14 @@
  *   reset_data cancels unpublished RX data; it does not flush the host FIFO.
  *
  * Matcher:
- *   Three setup-configured patterns have values, masks, and lengths.
+ *   The MVP has one setup-configured RX pattern, mask, and length.
  *   A shared rolling window advances on accepted serialized RX bits,
  *   independently of commit. Match is false until enough bits are valid.
- *   match_sel updates a REGISTER on the action edge; its effect is visible
- *   afterward. Never derive the current LUT condition combinationally from
- *   the branch-selected match_sel action.
- *   Changing match_sel does not clear the window.
- *   match_clear clears its window/valid history and overrides a same-edge
- *   matcher shift. Pattern match reflects the current window, not a sticky
- *   success. RX bit count and matcher must track the same processed bits.
+ *   MATCH_PATTERN1 selects the MVP pattern; other selections are reserved.
+ *   Future match selection must be registered to avoid a combinational loop
+ *   through the LUT condition and branch-selected action.
+ *   Pattern match reflects the current window, not a sticky success.
+ *   RX bit count and matcher must track the same processed bits.
  *
  * TX:
  *   load permits internal payload prefetch/assembly. Holding it high allows
@@ -168,14 +166,12 @@ typedef struct packed {
 } rx_action_t;
 
 typedef struct packed {
-    logic        reserved0;    // 22
-    logic        host_event;   // 21
-    data_mode_e  data_mode;    // 20:19
-    logic        control_level;// 18: direct level, not a toggle or pad index
+    logic [3:0]  control_level;// 22:19: direct levels for control channels 3:0
+    logic        host_event;   // 18
     clock_cmd_e  clock_cmd;    // 17:16 clock output control
     flag_cmd_e   flag1_cmd;    // 15:14 outgoing handshake flag
     flag_cmd_e   flag0_cmd;    // 13:12 local working flag
-    logic [1:0] reserved2;     // 11:10
+    data_mode_e  data_mode;    // 11:10 data pad drive mode (ignored by misc)
     aux_cmd_e    aux1_cmd;     // 9:8
     aux_cmd_e    aux0_cmd;     // 7:6
     cycle_cmd_e  cycle_cmd;    // 5:4
@@ -199,15 +195,32 @@ typedef struct packed {
 
 typedef cfg_word cfg_word_t;  // Preserve the original name and a _t alias.
 
-// Setup values for one direction of the parallel CSR write in fsm_main.
+// RX setup values for the parallel CSR write in fsm_main (233 bits).
 typedef struct packed {
     logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
     logic [2:0]      width;          // Number of lanes minus one.
     logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
     logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
     logic            flag0, flag1;
-    logic [31:0]     pattern;
+    logic [31:0]     pattern, pattern_mask; // RX header pattern match
+    logic [5:0]      pattern_length;
     state_t          state_cnt;
-} fsm_csr_t;
+} rx_fsm_csr_t;
+
+// TX setup values for the parallel CSR write in fsm_main (204 bits).
+typedef struct packed {
+    logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
+    logic [2:0]      width;          // Number of lanes minus one.
+    logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
+    logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
+    logic            flag0, flag1;
+    logic [15:0]     clk_period;            // Dedicated autonomous CLK pad and set period
+    logic            clk_en, clk_idle;
+    logic [2:0]      clk_pad;
+    logic [3:0][2:0] control_pad_map;       // 4 control pads mapped, configurable with actions
+    logic [3:0]      control_pad_en;
+    logic [3:0]      control_initial_level;
+    state_t          state_cnt;
+} tx_fsm_csr_t;
 
 endpackage

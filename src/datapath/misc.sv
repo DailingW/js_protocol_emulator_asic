@@ -42,7 +42,7 @@ assign misc_action = misc_action_t'(action[MISC_ACTION_LSB +: MISC_ACTION_W]);
 
 // Direction-specific actions and reserved bits have no effect here.
 wire _unused = &{1'b0, action[ACTION_W-1:MISC_ACTION_LSB+MISC_ACTION_W],
-                action[MISC_ACTION_LSB-1:0], misc_action.reserved2};
+                action[MISC_ACTION_LSB-1:0], misc_action.direction_specific};
 
 logic [15:0] bit_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
 logic [CYCLE_CNT_W-1:0] cyc_cnt_lim;

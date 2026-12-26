@@ -65,6 +65,19 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
 
     initial begin
         done = 1'b0;
+        if ($bits(rx_action_t) != ACTION_W || $bits(tx_action_t) != ACTION_W ||
+            $bits(cfg_word_t) != 128 || $bits(rx_fsm_csr_t) != 233 ||
+            $bits(tx_fsm_csr_t) != 204)
+            $fatal(1, "Unexpected action, state word, or CSR width");
+        tx = '0;
+        tx.control_level = 4'b1010;
+        tx.host_event = 1'b1;
+        tx.data_mode = DATA_ONE;
+        action = tx;
+        if (action[22:19] !== 4'b1010 || !action[18] || action[11:10] !== DATA_ONE ||
+            action[17:12] !== '0 || action[9:0] !== '0)
+            $fatal(1, "TX control, event, or data-mode layout changed");
+        action = '0;
         #1;
         rst_n = 1'b0;
         #1;
@@ -108,7 +121,8 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         tick();
         check(8'h48, 1, "saved limits; second aux0 increment reaches equality");
 
-        // TX uses the same physical misc positions, despite different other fields.
+        // TX uses the same physical misc positions; other fields (including
+        // data_mode in the ignored gap) must not affect misc behavior.
         tx = '1;
         tx.flag1_cmd = FLAG_TOGGLE;
         tx.flag0_cmd = FLAG_TOGGLE;

@@ -9,8 +9,8 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     // Parallel setup write from the SPI controller, synchronous to clk.
     // Present all values with cfg_we high while both FSMs are disabled.
     input logic cfg_we,
-    input fsm_csr_t cfg_rx,
-    input fsm_csr_t cfg_tx,
+    input rx_fsm_csr_t cfg_rx,
+    input tx_fsm_csr_t cfg_tx,
     input logic [7:0] cfg_uio_oe,
 
     output logic [5:0] state_rx,              // 64 states
@@ -46,7 +46,7 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
 // SRAM memory
 // - State memory for the FSM 2x 64x64 per FSM, 4 total (RX and TX FSM)
 
-// Each fsm_main owns two 64x64 macros. A read completes after the accepting
+// Each direction owns two 64x64 macros. A read completes after the accepting
 // rising edge with state_word_valid high; writes/idle hold state_word.
 // Reset blocks accesses without clearing SRAM. Program words before use.
 // The future fetch controller must account for the synchronous read latency.
@@ -97,25 +97,22 @@ Initialization: write cfg_rx, cfg_tx and cfg_uio_oe with cfg_we while both FSMs 
   - RX/TX datapath width, 3b per FSM, 6b total (number of data lanes minus one)
   - Initial bit, cycle, aux0, aux1 counter values, 4x 16b per FSM, 128b total
   - Respective counter limits, 4x 16b per FSM, 128b total
-  - Pattern word, 32b per FSM, 64b total (current matcher placeholders)
   - Initial state counter, 6b per FSM, 12b total
   - Initial flags, 2b per FSM, 4b total (local flag and outgoing handshake flag)
+  - RX pattern, mask and length, 32b + 32b + 6b = 70b
+  - TX clock pad index and enable, 3b + 1b; period and idle level, 16b + 1b = 21b total
+  - TX control pad map, 4x 3b; enables and initial levels, 4b + 4b = 20b total
   - TX data pad output-enable mask, 8b
-  Total: cfg_rx (195b) + cfg_tx (195b) + cfg_uio_oe (8b) = 398b
+  Total: cfg_rx (233b) + cfg_tx (204b) + cfg_uio_oe (8b) = 445b
  
 Additional initialization CSRs (planned):
-  - Clock pad index (3b) and enable (1b), 4b
-  - Control pad index (3b) and enable (1b), 4b (e.g. CS_N)
-  - Initial clock and control output levels, 2x 1b, 2b total
   - Open-drain enable mask, 8b (e.g. I2C)
-  - RX pattern matcher (proposed): 3x (32b value + 32b mask + 6b length), 210b total;
-    replaces the current 64b pattern-word placeholders
   - (optional) Cycle counter preset, 16b per FSM, 32b total (CYCLE_LOAD_PRESET)
   - (optional) Alternate counter limits, 4x 16b per FSM, 128b per additional bank
   - (optional) Manual control-pad override enable/value, 2b (initialize override disabled)
  
-SPI controller registers: RX/TX run enables, 2b per instance (initialize disabled),
-and instance selector, 1b for two instances. SRAM programming and runtime
+SPI controller registers: RX/TX run enables, 2b (initialize disabled).
+SRAM programming and runtime
 status (FIFO levels, done/event, overflow/underrun, pad conflicts) are separate.
 
 TX modes (selected through tx_width and bit_order_map):
@@ -123,8 +120,8 @@ TX modes (selected through tx_width and bit_order_map):
   - Parallel (width = 1..7): assemble 2..8 payload bits and launch them together.
         - Width = 7 also supports a raw 8b pad image packaged by the host, assembled
           over eight clk cycles with each bit mapped to its desired output pad.
-  - Planned clock_cmd and control_level actions drive the configured clock/control
-    pads independently of payload data (e.g. SCLK/CS_N). Keep their pad assignments
+  - Planned clock_cmd and four-bit control_level actions drive the configured
+    clock/control pads independently of payload data (e.g. SCLK/CS_N). Keep their pad assignments
     outside the active data-pad map. Host supplies payload, timing and start control.
   - Planned data_mode action selects payload, constant 0/1, or release on data pads
     (e.g. UART start/stop bits or I2C turnaround).
@@ -135,7 +132,18 @@ logic [2:0] rx_width, tx_width;
 logic [7:0][2:0] bit_order_map_rx, bit_order_map_tx;
 wire [2:0] rx_index_map [7:0], tx_index_map [7:0];
 logic [7:0] uio_oe;
-logic [31:0] pattern_word_rx, pattern_word_tx;
+// RX path can check header patterns
+logic [31:0] rx_pattern_word, rx_pattern_word_mask;
+logic [5:0] rx_pattern_length;
+// TX clock generator output for master control
+logic [15:0] tx_clk_period;
+logic tx_clk_en, tx_clk_idle;
+logic [2:0] tx_clk_pad;
+// TX 4 GPIO pads for driving output signals
+logic [3:0][2:0] tx_control_pad_map;
+logic [3:0] tx_control_pad_en;
+logic [3:0] tx_control_initial_level;
+
 logic csr_write;
 
 // The same qualified strobe loads the registers owned by both misc instances.
@@ -148,8 +156,16 @@ always_ff @(posedge clk or negedge rst_n) begin
         bit_order_map_rx <= '0;
         bit_order_map_tx <= '0;
         uio_oe <= '0;
-        pattern_word_rx <= '0;
-        pattern_word_tx <= '0;
+        rx_pattern_word <= '0;
+        rx_pattern_word_mask <= '0;
+        rx_pattern_length <= '0;
+        tx_clk_period <= '0;
+        tx_clk_en <= 1'b0;
+        tx_clk_idle <= 1'b0;
+        tx_clk_pad <= '0;
+        tx_control_pad_map <= '0;
+        tx_control_pad_en <= '0;
+        tx_control_initial_level <= '0;
         state_rx <= '0;
         state_tx <= '0;
     end else if (csr_write) begin
@@ -158,8 +174,16 @@ always_ff @(posedge clk or negedge rst_n) begin
         bit_order_map_rx <= cfg_rx.bit_order_map;
         bit_order_map_tx <= cfg_tx.bit_order_map;
         uio_oe <= cfg_uio_oe;
-        pattern_word_rx <= cfg_rx.pattern;
-        pattern_word_tx <= cfg_tx.pattern;
+        rx_pattern_word <= cfg_rx.pattern;
+        rx_pattern_word_mask <= cfg_rx.pattern_mask;
+        rx_pattern_length <= cfg_rx.pattern_length;
+        tx_clk_period <= cfg_tx.clk_period;
+        tx_clk_en <= cfg_tx.clk_en;
+        tx_clk_idle <= cfg_tx.clk_idle;
+        tx_clk_pad <= cfg_tx.clk_pad;
+        tx_control_pad_map <= cfg_tx.control_pad_map;
+        tx_control_pad_en <= cfg_tx.control_pad_en;
+        tx_control_initial_level <= cfg_tx.control_initial_level;
         state_rx <= cfg_rx.state_cnt;
         state_tx <= cfg_tx.state_cnt;
     end

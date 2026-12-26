@@ -4,7 +4,7 @@ SRC_DIR := $(TEST_DIR)/../src
 BUILD_DIR := $(TEST_DIR)/sim_build/misc_test
 VERILATOR ?= verilator
 SOURCES := $(SRC_DIR)/pkg/fsm_ctrl_pkg.sv $(SRC_DIR)/pkg/fsm_misc_pkg.sv \
-           $(SRC_DIR)/misc.sv $(TEST_DIR)/misc_test.sv
+           $(SRC_DIR)/datapath/misc.sv $(TEST_DIR)/misc_test.sv
 .DEFAULT_GOAL := misc_test
 
 .PHONY: misc_test lint

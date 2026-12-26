@@ -58,11 +58,11 @@ typedef enum logic [2:0] {
 } misc_index_e;
 
 // Common view of action[15:3] in RX and TX directions.
-// Keep the reserved gap, TBD for future use.
+// The direction-specific gap at bits 11:10 is ignored by misc.
 typedef struct packed {
     flag_cmd_e  flag1_cmd;    // 15:14
     flag_cmd_e  flag0_cmd;    // 13:12
-    logic [1:0] reserved2;    // 11:10: ignored
+    logic [1:0] direction_specific; // 11:10: reserved in RX, data_mode in TX
     aux_cmd_e   aux1_cmd;     // 9:8
     aux_cmd_e   aux0_cmd;     // 7:6
     cycle_cmd_e cycle_cmd;    // 5:4

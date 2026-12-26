@@ -8,6 +8,7 @@ module spi_peripheral #(
     parameter int REG_W = 8,
     parameter logic [REG_W-1:0] STREAM_CMD = '1
 ) (
+    // No clk input; SPI clock is used for all synchronous operations
     input  logic rstb,
     input  logic ena,
 
@@ -33,14 +34,14 @@ module spi_peripheral #(
     output logic stream_active,
 
     // SPI produces MOSI bits for the FSM's TX FIFO.
-    output logic mosi_stream_data,
-    output logic mosi_stream_valid,
-    input  logic mosi_stream_ready,
+    output logic mosi_stream_data,      // Same as spi_mosi
+    output logic mosi_stream_valid,     // Outgoing data to TX FSM FIFO
+    input  logic mosi_stream_ready,     // TX FSM FIFO ready to accept
 
     // SPI consumes MISO bits from the FSM's RX FIFO.
-    input  logic miso_stream_data,
-    input  logic miso_stream_valid,
-    output logic miso_stream_ready,
+    input  logic miso_stream_data,      // Same as spi_miso
+    input  logic miso_stream_valid,     // RX FIFO data valid
+    output logic miso_stream_ready,     // Outgoing data to master ready
 
     // Sticky transport errors, cleared by chip reset.
     output logic stream_overflow,
