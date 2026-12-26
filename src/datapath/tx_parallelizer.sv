@@ -4,12 +4,12 @@ module tx_parallelizer (
     input logic rst_n,
     input logic [2:0] tx_width,             // [CONST] data bus width (000 = 1 bit, etc.)
     input logic tx_in_stream,               // incoming data from spi controller
-    input logic [7:0] uio_oe,               // output enable pads
+    input logic [7:0] uio_oe,               // configured output pad mask
     input logic [2:0] tx_index_map [7:0],   // [MEM] bit order map of parallel tx data pads
     input logic tx_in_stream_valid,         // incoming data from spi controller is valid
     input logic tx_out_stream_ready,          // ready to transfer data out of buf to pads
 
-    output logic [7:0] uio_out,               // output pads
+    output logic [7:0] uio_out,               // logical pad levels before electrical drive mode
     output logic tx_in_stream_ready,        // ready to accept new data from spi controller
     output logic tx_out_stream_valid        // parallel bits are ready
 );

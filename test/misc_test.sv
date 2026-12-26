@@ -66,8 +66,9 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     initial begin
         done = 1'b0;
         if ($bits(rx_action_t) != ACTION_W || $bits(tx_action_t) != ACTION_W ||
-            $bits(cfg_word_t) != 128 || $bits(rx_fsm_csr_t) != 233 ||
-            $bits(tx_fsm_csr_t) != 204)
+            $bits(cfg_word_t) != 128 || $bits(rx_pattern_csr_t) != 70 ||
+            $bits(rx_fsm_csr_t) != 373 ||
+            $bits(tx_fsm_csr_t) != 212)
             $fatal(1, "Unexpected action, state word, or CSR width");
         tx = '0;
         tx.control_level = 4'b1010;

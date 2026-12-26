@@ -30,12 +30,15 @@
  *   reset_data cancels unpublished RX data; it does not flush the host FIFO.
  *
  * Matcher:
- *   The MVP has one setup-configured RX pattern, mask, and length.
+ *   Three setup-configured RX patterns each have a mask and length.
  *   A shared rolling window advances on accepted serialized RX bits,
  *   independently of commit. Match is false until enough bits are valid.
- *   MATCH_PATTERN1 selects the MVP pattern; other selections are reserved.
- *   Future match selection must be registered to avoid a combinational loop
- *   through the LUT condition and branch-selected action.
+ *   The pattern and mask are right-aligned, with the newest bit at bit 0.
+ *   Lengths 1..32 are valid; other lengths disable matching. Chip reset
+ *   clears the window and its valid-bit count before configuration.
+ *   MATCH_PATTERN1..3 select an entry in the shared matcher without clearing
+ *   its rolling window. The selection is registered to avoid a combinational
+ *   loop through the LUT condition and branch-selected action.
  *   Pattern match reflects the current window, not a sticky success.
  *   RX bit count and matcher must track the same processed bits.
  *
@@ -195,19 +198,25 @@ typedef struct packed {
 
 typedef cfg_word cfg_word_t;  // Preserve the original name and a _t alias.
 
-// RX setup values for the parallel CSR write in fsm_main (233 bits).
+// One independently programmable RX pattern (70 bits).
+typedef struct packed {
+    logic [31:0] value;
+    logic [31:0] mask;
+    logic [5:0]  length;
+} rx_pattern_csr_t;
+
+// RX setup values for the parallel CSR write in fsm_main (373 bits).
 typedef struct packed {
     logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
     logic [2:0]      width;          // Number of lanes minus one.
     logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
     logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
     logic            flag0, flag1;
-    logic [31:0]     pattern, pattern_mask; // RX header pattern match
-    logic [5:0]      pattern_length;
+    rx_pattern_csr_t [2:0] patterns; // Indices 0..2 correspond to MATCH_PATTERN1..3.
     state_t          state_cnt;
 } rx_fsm_csr_t;
 
-// TX setup values for the parallel CSR write in fsm_main (204 bits).
+// TX setup values for the parallel CSR write in fsm_main (212 bits).
 typedef struct packed {
     logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
     logic [2:0]      width;          // Number of lanes minus one.
@@ -220,6 +229,7 @@ typedef struct packed {
     logic [3:0][2:0] control_pad_map;       // 4 control pads mapped, configurable with actions
     logic [3:0]      control_pad_en;
     logic [3:0]      control_initial_level;
+    logic [7:0]      open_drain_mask;       // One bit per physical UIO pad.
     state_t          state_cnt;
 } tx_fsm_csr_t;
 
