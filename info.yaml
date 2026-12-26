@@ -28,6 +28,8 @@ project:
     - "datapath/rx_serializer.sv"
     - "datapath/rx_pattern.sv"
     - "datapath/tx_parallelizer.sv"
+    - "datapath/tx_clk_gen.sv"
+    - "datapath/tx_gpio.sv"
     - "fsm_main.sv"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.

@@ -9,7 +9,8 @@ SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = pkg/fsm_ctrl_pkg.sv pkg/fsm_misc_pkg.sv tt_um_protocolemu_dailingw.sv \
                   sram/sram.sv sram/sram_banks.sv sram/sram_logic.sv \
                   datapath/fsm.sv datapath/misc.sv datapath/rx_serializer.sv \
-                  datapath/rx_pattern.sv datapath/tx_parallelizer.sv fsm_main.sv
+                  datapath/rx_pattern.sv datapath/tx_parallelizer.sv \
+                  datapath/tx_clk_gen.sv datapath/tx_gpio.sv fsm_main.sv
 
 ifneq ($(GATES),yes)
 
