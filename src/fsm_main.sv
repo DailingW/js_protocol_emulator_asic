@@ -21,7 +21,8 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     output logic [5:0] state_tx,              // 64 states
 
     // Single-port state memory; addresses select one of 64 128-bit words.
-    // Keep this interface explicit until the FSM fetch/loader logic is added.
+    // External programming/readback is available while the corresponding FSM
+    // is disabled. A running FSM owns its SRAM port for state fetches.
     input logic state_mem_rx_en,
     input logic state_mem_rx_we,
     input logic [5:0] state_mem_rx_addr,
@@ -53,13 +54,24 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
 // Each direction owns two 64x64 macros. A read completes after the accepting
 // rising edge with state_word_valid high; writes/idle hold state_word.
 // Reset blocks accesses without clearing SRAM. Program words before use.
-// The future fetch controller must account for the synchronous read latency.
+logic cfg_loaded;
+logic rx_run, tx_run;
+logic rx_runtime_read, tx_runtime_read;
+logic rx_execute, tx_execute;
+state_t next_state_rx, next_state_tx;
+
+assign rx_run = rx_en && cfg_loaded;
+assign tx_run = tx_en && cfg_loaded;
+// Tag runtime reads so a programming readback cannot execute as the first state.
+assign rx_execute = rx_run && rx_runtime_read && state_word_rx_valid;
+assign tx_execute = tx_run && tx_runtime_read && state_word_tx_valid;
+
 sram_logic u_state_mem_rx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(state_mem_rx_en),
-    .we(state_mem_rx_we),
-    .word_addr(state_mem_rx_addr),
+    .en(rx_run || (!rx_en && state_mem_rx_en)),
+    .we(!rx_en && state_mem_rx_we),
+    .word_addr(rx_run ? (rx_execute ? next_state_rx : state_rx) : state_mem_rx_addr),
     .wdata(state_mem_rx_wdata),
     .wmask(state_mem_rx_wmask),
     .rdata(state_word_rx),
@@ -69,9 +81,9 @@ sram_logic u_state_mem_rx (
 sram_logic u_state_mem_tx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(state_mem_tx_en),
-    .we(state_mem_tx_we),
-    .word_addr(state_mem_tx_addr),
+    .en(tx_run || (!tx_en && state_mem_tx_en)),
+    .we(!tx_en && state_mem_tx_we),
+    .word_addr(tx_run ? (tx_execute ? next_state_tx : state_tx) : state_mem_tx_addr),
     .wdata(state_mem_tx_wdata),
     .wmask(state_mem_tx_wmask),
     .rdata(state_word_tx),
@@ -156,6 +168,7 @@ assign csr_write = cfg_we && !rx_en && !tx_en;
 
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
+        cfg_loaded <= 1'b0;
         rx_width <= '0;
         tx_width <= '0;
         bit_order_map_rx <= '0;
@@ -170,9 +183,8 @@ always_ff @(posedge clk or negedge rst_n) begin
         tx_control_pad_map <= '0;
         tx_control_pad_en <= '0;
         tx_control_initial_level <= '0;
-        state_rx <= '0;
-        state_tx <= '0;
     end else if (csr_write) begin
+        cfg_loaded <= 1'b1;
         rx_width <= cfg_rx.width;
         tx_width <= cfg_tx.width;
         bit_order_map_rx <= cfg_rx.bit_order_map;
@@ -187,8 +199,36 @@ always_ff @(posedge clk or negedge rst_n) begin
         tx_control_pad_map <= cfg_tx.control_pad_map;
         tx_control_pad_en <= cfg_tx.control_pad_en;
         tx_control_initial_level <= cfg_tx.control_initial_level;
-        state_rx <= cfg_rx.state_cnt;
-        state_tx <= cfg_tx.state_cnt;
+    end
+end
+
+// On the first runtime read, fetch the current state without executing it.
+// Each later edge executes that state and simultaneously fetches its successor.
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        state_rx <= '0;
+        rx_runtime_read <= 1'b0;
+    end else begin
+        rx_runtime_read <= rx_run;
+        if (csr_write) begin
+            state_rx <= cfg_rx.state_cnt;
+        end else if (rx_execute) begin
+            state_rx <= next_state_rx;
+        end
+    end
+end
+
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        state_tx <= '0;
+        tx_runtime_read <= 1'b0;
+    end else begin
+        tx_runtime_read <= tx_run;
+        if (csr_write) begin
+            state_tx <= cfg_tx.state_cnt;
+        end else if (tx_execute) begin
+            state_tx <= next_state_tx;
+        end
     end
 end
 
@@ -230,14 +270,14 @@ always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         host_event <= 1'b0;
     end else begin
-        host_event <= (rx_en && rx_action.host_event) || (tx_en && tx_action.host_event);
+        host_event <= (rx_execute && rx_action.host_event) || (tx_execute && tx_action.host_event);
     end
 end
 
 assign rx_bit_accepted = rx_out_stream_valid && rx_out_stream_ready;
 assign bit_count_inc_rx = rx_bit_accepted ? 4'd1 : 4'd0;
 assign tx_out_stream_ready = tx_action.advance && (tx_action.data_mode == DATA_TX);
-assign bit_count_inc_tx = (tx_en && tx_out_stream_valid && tx_out_stream_ready)
+assign bit_count_inc_tx = (tx_execute && tx_out_stream_valid && tx_out_stream_ready)
                         ? ({1'b0, tx_width} + 4'd1) : 4'd0;
 
 // Qualify both sides of the TX FIFO handshake with the same load request.
@@ -247,22 +287,26 @@ assign tx_in_stream_ready = tx_action.load && tx_parallelizer_ready;
 fsm u_fsm_rx (
     .clk(clk),
     .rst(~rst_n),
-    .en(rx_en),
+    .en(rx_execute),
     .uio_in(uio_in),
     .rise_edge(rise),
     .fall_edge(fall),
     .action(action_rx),
+    .state(state_rx),
+    .next_state(next_state_rx),
     .cfg(state_word_rx),
     .misc(misc_rx)
 );
 fsm u_fsm_tx (
     .clk(clk),
     .rst(~rst_n),
-    .en(tx_en),
+    .en(tx_execute),
     .uio_in(uio_in),
     .rise_edge(rise),
     .fall_edge(fall),
     .action(action_tx),
+    .state(state_tx),
+    .next_state(next_state_tx),
     .cfg(state_word_tx),
     .misc(misc_tx)
 );
@@ -271,7 +315,7 @@ fsm u_fsm_tx (
 misc u_misc_rx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(rx_en),
+    .en(rx_execute),
     .action(action_rx),
     .bit_count_inc(bit_count_inc_rx),
     .cfg_we(csr_write),
@@ -295,7 +339,7 @@ misc u_misc_rx (
 misc u_misc_tx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(tx_en),
+    .en(tx_execute),
     .action(action_tx),
     .bit_count_inc(bit_count_inc_tx),
     .cfg_we(csr_write),
@@ -321,7 +365,7 @@ misc u_misc_tx (
 rx_serializer u_rx_serializer (
     .clk(clk),
     .rst_n(rst_n),
-    .rx_en(rx_en),
+    .rx_en(rx_execute),
     .reset_data(rx_action.reset_data),  // clears remaining bits of buffered pad snapshot
     .rx_width(rx_width),
     .uio_in(uio_in),
@@ -350,7 +394,7 @@ rx_pattern u_rx_pattern (
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         rx_match_sel <= MATCH_PATTERN1;
-    end else if (rx_en) begin
+    end else if (rx_execute) begin
         rx_match_sel <= rx_action.match_sel;
     end
 end
@@ -370,7 +414,7 @@ end
 tx_parallelizer u_tx_parallelizer (
     .clk(clk),
     .rst_n(rst_n),
-    .tx_en(tx_en),
+    .tx_en(tx_execute),
     .reset_data(tx_action.reset_data),  // clears last staged group and preserves last TX output state
     .tx_width(tx_width),
     .tx_in_stream(tx_in_stream),
@@ -387,7 +431,7 @@ tx_parallelizer u_tx_parallelizer (
 tx_clk_gen u_tx_clk_gen (
     .clk(clk),
     .rst_n(rst_n),
-    .tx_en(tx_en),
+    .tx_en(tx_execute),
     .clk_en(tx_clk_en),
     .clk_period(tx_clk_period),
     .clk_idle(tx_clk_idle),
@@ -400,7 +444,7 @@ tx_clk_gen u_tx_clk_gen (
 tx_gpio u_tx_gpio (
     .clk(clk),
     .rst_n(rst_n),
-    .tx_en(tx_en),
+    .tx_en(tx_execute),
     .control_pad_map(tx_control_pad_map),
     .control_pad_en(tx_control_pad_en),
     .control_initial_level(tx_control_initial_level),
@@ -414,7 +458,7 @@ assign payload_pad_mask = output_enable_mask & ~(clock_pad_mask | gpio_pad_mask)
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         tx_data_mode <= DATA_RELEASE;
-    end else if (tx_en) begin
+    end else if (tx_execute) begin
         tx_data_mode <= tx_action.data_mode;
     end
 end

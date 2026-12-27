@@ -8,8 +8,10 @@ module fsm import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     input logic [7:0] fall_edge,
     input misc_t misc,
     input cfg_word_t cfg,
+    input state_t state,
 
-    output logic [ACTION_W-1:0] action
+    output logic [ACTION_W-1:0] action,
+    output state_t next_state
 );
 
 logic [31:0] signals;
@@ -30,12 +32,21 @@ assign lut1_truth = cfg.lut1_truth;
 assign lut2_truth = cfg.lut2_truth;
 
 always_comb begin
-    if (lut1_truth[lut1_idx]) begin
-        action = cfg.action[0];
-    end else if (lut2_truth[lut2_idx]) begin
-        action = cfg.action[1];
-    end else begin
-        action = cfg.action[2];
+    action = '0;
+    next_state = state;
+    if (en && !rst) begin
+        if (lut1_truth[lut1_idx]) begin
+            action = cfg.action[0];
+            next_state = cfg.jump_target1;
+        end else if (lut2_truth[lut2_idx]) begin
+            action = cfg.action[1];
+            next_state = cfg.jump_target2;
+        end else begin
+            action = cfg.action[2];
+            if (cfg.default_advance) begin
+                next_state = state + 1'b1;
+            end
+        end
     end
 end
 
