@@ -1,6 +1,20 @@
 # Register map and host interface
 
-This is the host-interface specification for the single `fsm_main` instance, which contains one RX FSM and one TX FSM. [`csr_controller.sv`](../src/csr_controller.sv) implements the core register addresses, run control, and state SRAM programming window in the chip-clock domain. The SPI peripheral and FSM datapaths already exist; the CDC command transport, mailbox, FIFO level reporting, and top-level integration are still to be implemented.
+This is the host-interface specification for the single `fsm_main` instance, which contains one RX FSM and one TX FSM. [`csr_controller.sv`](../src/csr_controller.sv) implements the core register addresses, run control, and state SRAM programming window in the chip-clock domain. [`tt_um_protocolemu_dailingw.sv`](../src/tt_um_protocolemu_dailingw.sv) connects it to the SPI peripheral through asynchronous command, response, and payload FIFOs.
+
+## Pin assignments
+
+| Pin | Function |
+|---|---|
+| `ui_in[0]` | SPI MOSI |
+| `ui_in[1]` | SPI SCLK (independent of `clk`) |
+| `ui_in[2]` | SPI CS_N, active low |
+| `uo_out[0]` | SPI MISO |
+| `uo_out[1]` | RX host event |
+| `uo_out[2]` | TX host event |
+| `uio[7:0]` | Eight configurable protocol pads |
+
+The external protocol pad inputs pass through two system-clock synchronization stages before entering `fsm_main`. Account for their sampling latency when programming protocol timing and hold parallel inputs stable across the sampling window. The unused dedicated inputs and outputs are available for future debug/JTAG.
 
 ## Addressing and transport
 
@@ -60,7 +74,7 @@ R/W denotes a readable and writable register, RO a read-only register, and WO a 
 | 6 | `STREAM_UNDERRUN` | Sticky MISO payload underrun |
 | 7 | `CMD_DROPPED` | Sticky indicator of a dropped write or rejected overlapping read request |
 
-The transport error flags clear on chip reset. Payload FIFO levels are in **bits**, because the payload FIFOs use one-bit data entries. `CMD_FREE` counts complete register-write commands. The level registers saturate at 255 if a future FIFO is deeper. The current `async_fifo` only exposes full/empty; integration must add conservative occupancy reporting from the synchronized Gray-code pointers for `TX_FREE`, `RX_AVAILABLE`, and `CMD_FREE`, respecting the registered full/empty flags. Budget one command entry per written register byte in a burst.
+The transport error flags clear on chip reset. Payload FIFO levels are in **bits**, because the payload FIFOs use one-bit data entries. Each payload FIFO holds 64 bits (eight bytes). `CMD_FREE` counts complete register-write commands; the command FIFO holds 16 entries. The response FIFO holds two bytes. `async_fifo` reports conservative local occupancy from the synchronized Gray-code pointers, respecting the registered full/empty flags. Budget one command entry per written register byte in a burst. The current FIFO depths fit within the eight-bit level registers; if the depths are increased beyond 255 entries, the read mux must saturate or extend the level registers.
 
 ### Deferred core-register read
 
@@ -182,7 +196,7 @@ The selected 23-bit action is interpreted as `rx_action_t` or `tx_action_t`, as 
 
 `CORE_ERROR` is set by rejected core commands, including configuration writes during execution, SRAM accesses while the selected FSM is running, accesses to reserved addresses, and writes to read-only registers. Invalid reads return zero. The error clears on chip reset. The state-address registers describe runtime state. Live counters and flags can be exposed in reserved addresses later for debugging.
 
-The existing `host_event` output is a registered level combining the RX and TX event actions. The top level can route it to a dedicated `uo_out` pin; it is not a sticky state register.
+The `host_event_rx` and `host_event_tx` outputs are independent registered levels driven by each FSM's `host_event` action. They are routed to `uo_out[1]` and `uo_out[2]`, respectively. Each output clears on reset and when its FSM stops executing the event action.
 
 ## Full-duplex payload access
 
@@ -194,7 +208,7 @@ The current streaming command always attempts both directions. For example, to p
 
 ## Startup and configuration access rules
 
-1. Assert and release hardware reset with CS_N high. Reset clears FIFO pointers, configuration storage, and FSM execution state. Supply enough SCLK edges with CS_N high for the SPI-domain reset synchronizer to release before the first command (for a two-stage synchronizer, at least two rising edges). Program required SRAM words because the memory itself is not reset.
+1. Assert and release hardware reset with CS_N high. Reset clears FIFO pointers, configuration storage, and FSM execution state. Both clocks have two-stage reset synchronizers; supply at least two rising edges of `clk` and SCLK with CS_N high before the first command. Program required SRAM words because the memory itself is not reset.
 2. Keep `RUN_CONTROL = 0x00`. Write the RX, TX, and pad configuration bytes relevant to the protocol. Unwritten fields retain their reset values. Use `CMD_FREE` or `CMD_READY` to avoid overflowing the command queue.
 3. Program the RX/TX SRAM state words through the programming window. Steps 2 and 3 may be exchanged while the run enables are zero. Optional readback uses the mailbox.
 4. Write `0x01` for RX-only, `0x02` for TX-only, or `0x03` for both to `RUN_CONTROL`. Each FSM starts at state 0 after reset. The runtime state-fetch logic inside `fsm_main` gates actions until a valid fetched word is available.
@@ -210,8 +224,8 @@ The dynamic FSM registers contain 144 bits: four 16-bit counters, two one-bit fl
 
 The core register decoder operates in the chip `clk` domain independently of how a command arrives. Its request interface is `req_valid`, `req_ready`, `req_write`, `req_addr[6:0]`, and `req_wdata[7:0]`. A request is accepted on a rising `clk` edge with both valid and ready asserted. Every read returns one byte on `rsp_rdata[7:0]`, held with `rsp_valid` until `rsp_ready` is asserted. Writes have no response; failed commands set `CORE_ERROR`. During an outstanding SRAM read or an unconsumed response the controller deasserts `req_ready`.
 
-The SPI frontend will provide an ordered async write-command FIFO carrying `{addr[6:0], wdata[7:0]}`; `READ_REQ` is decoded into a core read operation. A response FIFO or bundled-data mailbox returns read results to the SCLK domain. Run enables must be processed in that same command order, after all preceding configuration and SRAM writes.
+The SPI frontend provides an ordered async write-command FIFO carrying `{addr[6:0], wdata[7:0]}`; `READ_REQ` is decoded into a core read operation on the chip-clock side. The response FIFO returns read results to the SCLK-domain mailbox. Run enables are processed in that same command order, after all preceding configuration and SRAM writes.
 
-A future JTAG frontend can enqueue the same core read/write requests, arbitrate access with SPI, and route replies to the requesting frontend. Core configuration addresses, state SRAM access, run control, and runtime debug addresses remain the same for both transports. SPI-local status and the SPI read mailbox belong only to the SPI frontend. Reserve the unused dedicated input/output pins for possible JTAG and host-event signals; actual pin assignments can be chosen during top-level hookup.
+A future JTAG frontend can enqueue the same core read/write requests, arbitrate access with SPI, and route replies to the requesting frontend. Core configuration addresses, state SRAM access, run control, and runtime debug addresses remain the same for both transports. SPI-local status and the SPI read mailbox belong only to the SPI frontend. The unused dedicated pins can support JTAG later.
 
-Remaining implementation dependencies for the main module are the two payload `async_fifo` instances, the ordered command CDC, and the SPI-local status/read-response logic. FIFO reset must be asserted in both domains together and released safely with respect to each domain; CS transitions reset SPI frame state only. The current physical-design configuration also needs its four SRAM hierarchy paths updated after the top-level instance is chosen.
+The top level asserts reset in both FIFO domains together and releases it synchronously to each clock. CS transitions reset SPI frame state only. The SRAM hierarchy paths in `src/config.json` match the four synthesized macros. Their placement is provisional. Before physical signoff, constrain SCLK as an independent clock, select its target period and I/O timing budget, and constrain the CDC paths (including Gray-pointer bus timing). The default single-clock SDC currently constrains only `clk`.

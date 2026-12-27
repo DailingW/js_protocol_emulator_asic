@@ -20,9 +20,10 @@ module csr_test import fsm_ctrl_pkg::*; ();
     logic [127:0] state_mem_rx_wdata, state_mem_rx_wmask, state_word_rx;
     logic [127:0] state_mem_tx_wdata, state_mem_tx_wmask, state_word_tx;
     logic state_word_rx_valid, state_word_tx_valid;
-    logic host_event;
-    cfg_word_t rx_initial, rx_next, tx_initial;
+    logic host_event_rx, host_event_tx;
+    cfg_word_t rx_initial, rx_next, tx_initial, tx_next;
     rx_action_t rx_action;
+    tx_action_t tx_action;
     logic [127:0] rx_data, tx_data;
 
     csr_controller controller (.*);
@@ -41,7 +42,8 @@ module csr_test import fsm_ctrl_pkg::*; ();
         repeat (2) @(negedge clk);
         rst_n = 1;
         #1;
-        if (!req_ready || rsp_valid || rx_en || tx_en || state_rx != 0 || state_tx != 0 ||
+        if (!req_ready || rsp_valid || rx_en || tx_en || host_event_rx || host_event_tx ||
+            state_rx != 0 || state_tx != 0 ||
             cfg_rx != '0 || cfg_tx != '0 || cfg_uio_oe != 0)
             $fatal(1, "Reset did not clear configuration, run control and runtime state");
     endtask
@@ -190,14 +192,14 @@ module csr_test import fsm_ctrl_pkg::*; ();
         write_byte(7'h00, 8'h01);
         repeat (3) @(posedge clk);
         #1;
-        if (state_rx != 0 || state_tx != 0 || host_event)
+        if (state_rx != 0 || state_tx != 0 || host_event_rx || host_event_tx)
             $fatal(1, "Execution advanced before the configured limit");
         @(posedge clk);
         #1;
         if (state_rx != 1 || state_tx != 0) $fatal(1, "Cycle limit did not branch");
         @(posedge clk);
         #1;
-        if (!host_event) $fatal(1, "State 1 action did not execute");
+        if (!host_event_rx || host_event_tx) $fatal(1, "RX event did not execute independently");
 
         // A running direction protects static configuration and its own SRAM.
         write_byte(7'h17, 8'h09);
@@ -214,18 +216,22 @@ module csr_test import fsm_ctrl_pkg::*; ();
         write_byte(7'h00, 8'h01);
         repeat (3) @(posedge clk);
         #1;
-        if (state_rx != 1 || !host_event) $fatal(1, "Resume lost runtime state");
+        if (state_rx != 1 || !host_event_rx || host_event_tx) $fatal(1, "Resume lost runtime state");
 
         // RX and TX have independent runtime enables and start at state 0.
         tx_initial = '0;
         tx_initial.default_advance = 1;
+        tx_next = '0;
+        tx_action = '0;
+        tx_action.host_event = 1;
+        tx_next.action[2] = tx_action;
         write_byte(7'h00, 8'h00);
         write_word(7'h40, tx_initial);
-        write_word(7'h41, '0);
+        write_word(7'h41, tx_next);
         write_byte(7'h00, 8'h02);
         repeat (3) @(posedge clk);
         #1;
-        if (state_rx != 1 || state_tx != 1 || host_event)
+        if (state_rx != 1 || state_tx != 1 || host_event_rx || !host_event_tx)
             $fatal(1, "TX-only execution did not advance independently");
         read_byte(7'h74, 8'h01);
 

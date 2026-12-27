@@ -20,6 +20,8 @@ project:
     - "pkg/fsm_ctrl_pkg.sv"
     - "pkg/fsm_misc_pkg.sv"
     - "csr_controller.sv"
+    - "spi_peripheral.sv"
+    - "util/async_fifo.sv"
     - "tt_um_protocolemu_dailingw.sv"
     - "sram/sram.sv"
     - "sram/sram_banks.sv"
@@ -37,9 +39,9 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
+  ui[0]: "SPI MOSI"
+  ui[1]: "SPI SCLK"
+  ui[2]: "SPI CS_N"
   ui[3]: ""
   ui[4]: ""
   ui[5]: ""
@@ -47,9 +49,9 @@ pinout:
   ui[7]: ""
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
+  uo[0]: "SPI MISO"
+  uo[1]: "RX host event"
+  uo[2]: "TX host event"
   uo[3]: ""
   uo[4]: ""
   uo[5]: ""
@@ -57,14 +59,14 @@ pinout:
   uo[7]: ""
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "Protocol IO 0"
+  uio[1]: "Protocol IO 1"
+  uio[2]: "Protocol IO 2"
+  uio[3]: "Protocol IO 3"
+  uio[4]: "Protocol IO 4"
+  uio[5]: "Protocol IO 5"
+  uio[6]: "Protocol IO 6"
+  uio[7]: "Protocol IO 7"
 
 # Do not change!
 yaml_version: 6

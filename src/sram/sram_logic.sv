@@ -20,8 +20,8 @@ module sram_logic (
 );
   wire access_en = rst_n && en;
 
-  // Keep this hierarchy stable: config.json uses u_state_mem.u_banks.u_lo/hi
-  // relative to fsm_main. Each fsm_main owns its own pair of hard macros.
+  // Keep this hierarchy stable: config.json uses u_fsm.u_state_mem_rx/tx.u_banks.u_lo/hi.
+  // Each RX/TX direction owns its own pair of hard macros.
   sram_banks u_banks (
     .clk(clk),
     .en(access_en),

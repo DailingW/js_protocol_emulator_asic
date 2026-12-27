@@ -58,14 +58,18 @@
   "//": "Only export pin area in LEF (without any connected nets)",
   "MAGIC_WRITE_LEF_PINONLY": 1,
 
-  "//sram_hierarchy": "Instance paths below are relative to fsm_main, verified by standalone synthesis. The example chip top does not instantiate it yet. Prefix these paths and PDN regexes with the eventual top-level FSM instance before hardening; list another pair if the FSM is duplicated.",
+  "//sram_hierarchy": "Top-level instance paths verified by synthesis. The four macros use two vertically stacked pairs with provisional placement and routing obstructions; verify during hardening.",
   "FP_MACRO_HORIZONTAL_HALO": 2.0,
   "FP_MACRO_VERTICAL_HALO": 0.48,
   "PDN_MACRO_CONNECTIONS": [
-    "^u_state_mem\\.u_banks\\.u_lo$ VPWR VGND VDD! VSS!",
-    "^u_state_mem\\.u_banks\\.u_lo$ VPWR VGND VDDARRAY! VSS!",
-    "^u_state_mem\\.u_banks\\.u_hi$ VPWR VGND VDD! VSS!",
-    "^u_state_mem\\.u_banks\\.u_hi$ VPWR VGND VDDARRAY! VSS!"
+    "^u_fsm\\.u_state_mem_rx\\.u_banks\\.u_lo$ VPWR VGND VDD! VSS!",
+    "^u_fsm\\.u_state_mem_rx\\.u_banks\\.u_lo$ VPWR VGND VDDARRAY! VSS!",
+    "^u_fsm\\.u_state_mem_rx\\.u_banks\\.u_hi$ VPWR VGND VDD! VSS!",
+    "^u_fsm\\.u_state_mem_rx\\.u_banks\\.u_hi$ VPWR VGND VDDARRAY! VSS!",
+    "^u_fsm\\.u_state_mem_tx\\.u_banks\\.u_lo$ VPWR VGND VDD! VSS!",
+    "^u_fsm\\.u_state_mem_tx\\.u_banks\\.u_lo$ VPWR VGND VDDARRAY! VSS!",
+    "^u_fsm\\.u_state_mem_tx\\.u_banks\\.u_hi$ VPWR VGND VDD! VSS!",
+    "^u_fsm\\.u_state_mem_tx\\.u_banks\\.u_hi$ VPWR VGND VDDARRAY! VSS!"
   ],
   "MACROS": {
     "RM_IHPSG13_1P_64x64_c2_bm_bist": {
@@ -92,17 +96,31 @@
         ]
       },
       "instances": {
-        "u_state_mem.u_banks.u_lo": {
+        "u_fsm.u_state_mem_rx.u_banks.u_lo": {
           "location": [
             3.36,
             3.78
           ],
           "orientation": "FS"
         },
-        "u_state_mem.u_banks.u_hi": {
+        "u_fsm.u_state_mem_rx.u_banks.u_hi": {
           "location": [
             3.36,
             132.30
+          ],
+          "orientation": "N"
+        },
+        "u_fsm.u_state_mem_tx.u_banks.u_lo": {
+          "location": [
+            3.36,
+            260.82
+          ],
+          "orientation": "FS"
+        },
+        "u_fsm.u_state_mem_tx.u_banks.u_hi": {
+          "location": [
+            3.36,
+            389.34
           ],
           "orientation": "N"
         }
@@ -115,7 +133,13 @@
     "Metal4 3.36 3.78 787.84 68.14",
     "Metal2 3.36 135.30 787.84 196.66",
     "Metal3 3.36 132.30 787.84 196.66",
-    "Metal4 3.36 132.30 787.84 196.66"
+    "Metal4 3.36 132.30 787.84 196.66",
+    "Metal2 3.36 260.82 787.84 322.18",
+    "Metal3 3.36 260.82 787.84 325.18",
+    "Metal4 3.36 260.82 787.84 325.18",
+    "Metal2 3.36 392.34 787.84 453.70",
+    "Metal3 3.36 389.34 787.84 453.70",
+    "Metal4 3.36 389.34 787.84 453.70"
   ],
   "EXTEND_STRIPES_SRAM_ALL_COLUMNS": false,
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
