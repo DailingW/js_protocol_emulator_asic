@@ -1,6 +1,8 @@
 # FSM state SRAM
 
 Integration follows the [IHP SRAM guide](https://kdp1965.github.io/ihp-um-janestreet-prism/ihp_sram_macro.html).
+For a reproducible local PDN check and GUI inspection, see
+[SRAM floorplan and OpenROAD PDN inspection](../../docs/sram_floorplan_check.md).
 The physical dimensions, supplies, and port widths were checked against
 IHP-Open-PDK commit `2bbec755dc67ca3db0261c3d6163e15735d66710`, under
 `ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/`.

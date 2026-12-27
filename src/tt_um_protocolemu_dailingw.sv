@@ -5,7 +5,7 @@
 
 `default_nettype none
 
-module tt_um_protocolemu_dailingw import fsm_ctrl_pkg::*; (
+module tt_um_protocolemu_dailingw (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
     input  wire [7:0] uio_in,   // IOs: Input path
@@ -244,11 +244,13 @@ module tt_um_protocolemu_dailingw import fsm_ctrl_pkg::*; (
 
   // Static CSR setup, independent RX/TX run controls and state SRAM ports
   // are shared between the core register controller and fsm_main.
+  // Packed buses match the typed CSR ports in fsm_ctrl_pkg. Keep this top
+  // file package-independent for Tiny Tapeout's standalone Yosys port check.
   logic rx_en, tx_en;
-  rx_fsm_csr_t cfg_rx;
-  tx_fsm_csr_t cfg_tx;
+  logic [316:0] cfg_rx;
+  logic [155:0] cfg_tx;
   logic [7:0] cfg_uio_oe;
-  state_t state_rx, state_tx;
+  logic [5:0] state_rx, state_tx;
 
   logic state_mem_rx_en, state_mem_rx_we, state_word_rx_valid;
   logic [5:0] state_mem_rx_addr;
@@ -332,3 +334,5 @@ module tt_um_protocolemu_dailingw import fsm_ctrl_pkg::*; (
   wire _unused = &{ui_in[7:3], spi_wr_rdn, spi_re, stream_active, 1'b0};
 
 endmodule
+
+`default_nettype wire

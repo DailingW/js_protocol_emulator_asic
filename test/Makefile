@@ -6,8 +6,8 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = pkg/fsm_ctrl_pkg.sv pkg/fsm_misc_pkg.sv csr_controller.sv spi_peripheral.sv \
-                  util/async_fifo.sv tt_um_protocolemu_dailingw.sv \
+PROJECT_SOURCES = tt_um_protocolemu_dailingw.sv pkg/fsm_ctrl_pkg.sv pkg/fsm_misc_pkg.sv \
+                  csr_controller.sv spi_peripheral.sv util/async_fifo.sv \
                   sram/sram.sv sram/sram_banks.sv sram/sram_logic.sv \
                   datapath/fsm.sv datapath/misc.sv datapath/rx_serializer.sv \
                   datapath/rx_pattern.sv datapath/tx_parallelizer.sv \
