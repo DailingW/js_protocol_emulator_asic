@@ -30,18 +30,11 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
     logic en = 1'b0;
     logic [ACTION_W-1:0] action = '0;
     logic [3:0] bit_count_inc = '0;
-    logic cfg_we = 1'b0;
     logic [15:0] cfg_bit_cnt_lim = '0;
     logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_lim = '0;
     logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt_preset = '0;
     logic [15:0] cfg_aux0_cnt_lim = '0;
     logic [15:0] cfg_aux1_cnt_lim = '0;
-    logic [15:0] cfg_bit_cnt = '0;
-    logic [CYCLE_CNT_W-1:0] cfg_cyc_cnt = '0;
-    logic [15:0] cfg_aux0_cnt = '0;
-    logic [15:0] cfg_aux1_cnt = '0;
-    logic cfg_flag0 = 1'b0;
-    logic cfg_flag1 = 1'b0;
     logic ready = 1'b0;
     logic pattern_match = 1'b0;
     logic partner_flag1 = 1'b0;
@@ -68,8 +61,8 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         done = 1'b0;
         if ($bits(rx_action_t) != ACTION_W || $bits(tx_action_t) != ACTION_W ||
             $bits(cfg_word_t) != 128 || $bits(rx_pattern_csr_t) != 70 ||
-            $bits(rx_fsm_csr_t) != 389 ||
-            $bits(tx_fsm_csr_t) != 228)
+            $bits(rx_fsm_csr_t) != 317 ||
+            $bits(tx_fsm_csr_t) != 156)
             $fatal(1, "Unexpected action, state word, or CSR width");
         tx = '0;
         tx.control_level = 4'b1010;
@@ -91,15 +84,8 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         cfg_cyc_cnt_lim = CYCLE_CNT_W'(3);
         cfg_aux0_cnt_lim = 16'd2;
         cfg_aux1_cnt_lim = 16'd3;
-        cfg_we = 1'b1;
         tick();
-        cfg_we = 1'b0;
-        check(0, 0, "boot loads limits, leaves counts zero");
-        // Changing the input values without a write must not change saved setup.
-        cfg_bit_cnt_lim = 0;
-        cfg_cyc_cnt_lim = 0;
-        cfg_aux0_cnt_lim = 0;
-        cfg_aux1_cnt_lim = 0;
+        check(0, 0, "static limits apply directly, counts start at zero");
 
         // Fully populated RX-specific fields must not affect misc behavior.
         rx = '1;
@@ -114,14 +100,12 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         tick();
         check(0, 0, "disabled execution pauses all owned registers");
         en = 1;
-        cfg_we = 1; // Simultaneous execution rejects the attempted zero-limit write.
         tick();
-        cfg_we = 0;
         check(8'h40, 1, "RX increments once; outgoing flag is not misc bit 7");
         // Requests held high with no accepted payload must not count bits.
         bit_count_inc = 0;
         tick();
-        check(8'h48, 1, "saved limits; second aux0 increment reaches equality");
+        check(8'h48, 1, "second aux0 increment reaches equality");
 
         // TX uses the same physical misc positions; other fields (including
         // data_mode in the ignored gap) must not affect misc behavior.
@@ -182,49 +166,53 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         repeat (4) tick();
         check(0, 0, "reserved aux commands hold below limits");
 
-        en = 0;
-        cfg_bit_cnt_lim = 9;
-        cfg_cyc_cnt_lim = 3;
-        cfg_aux0_cnt_lim = 2;
-        cfg_aux1_cnt_lim = 3;
-        cfg_bit_cnt = 9;
-        cfg_cyc_cnt = 2;
-        cfg_aux0_cnt = 2;
-        cfg_aux1_cnt = 3;
-        cfg_flag0 = 1;
-        cfg_flag1 = 1;
-        cfg_we = 1;
+        // Programmed actions initialize runtime counters and flags from zero.
+        rx = '0;
+        rx.flag0_cmd = FLAG_SET;
+        rx.flag1_cmd = FLAG_SET;
+        rx.cycle_cmd = CYCLE_INCREMENT;
+        rx.aux0_cmd = AUX_INCREMENT;
+        rx.aux1_cmd = AUX_INCREMENT;
+        action = rx;
+        bit_count_inc = 4;
+        repeat (2) tick();
+        rx = '0;
+        rx.aux1_cmd = AUX_INCREMENT;
+        action = rx;
+        bit_count_inc = 1;
         tick();
-        check(8'h59, 1, "setup write seeds live counts and flags");
-        cfg_we = 0;
-        cfg_bit_cnt = 0;
-        cfg_cyc_cnt = 0;
-        cfg_aux0_cnt = 0;
-        cfg_aux1_cnt = 0;
-        cfg_flag0 = 0;
-        cfg_flag1 = 0;
+        check(8'h59, 1, "runtime actions reach configured limits");
+        bit_count_inc = 0;
+        en = 0;
+        cfg_bit_cnt_lim = 10;
+        #1;
+        check(8'h58, 1, "changed static limit applies while paused");
+        cfg_bit_cnt_lim = 9;
         en = 1;
         rx = '0;
         rx.cycle_cmd = CYCLE_INCREMENT;
         action = rx;
         tick();
-        check(8'h5b, 1, "increment after setup reaches saved limit");
+        check(8'h5b, 1, "increment reaches cycle limit");
         action = '0;
         repeat (3) tick();
         check(8'h5b, 1, "all HOLD commands retain state");
 
         if (CYCLE_CNT_W > 16) begin
             en = 0;
+            rst_n = 0;
+            tick();
+            rst_n = 1;
             cfg_bit_cnt_lim = 1;
             cfg_aux0_cnt_lim = 1;
             cfg_aux1_cnt_lim = 1;
             cfg_cyc_cnt_lim = CYCLE_CNT_W'(24'h010001);
-            cfg_cyc_cnt = CYCLE_CNT_W'(24'h00ffff);
-            cfg_cyc_cnt_preset = CYCLE_CNT_W'(24'h010000);
-            cfg_we = 1;
-            tick();
-            cfg_we = 0;
+            cfg_cyc_cnt_preset = CYCLE_CNT_W'(24'h00ffff);
             en = 1;
+            rx = '0;
+            rx.cycle_cmd = CYCLE_LOAD_PRESET;
+            action = rx;
+            tick();
             check(0, 0, "24-bit limit is above 65535");
             rx.cycle_cmd = CYCLE_INCREMENT;
             action = rx;
@@ -232,6 +220,9 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
             check(0, 0, "24-bit increment crosses 65535 without wrapping");
             tick();
             check(8'h02, 0, "24-bit counter reaches limit 65537");
+            en = 0;
+            cfg_cyc_cnt_preset = CYCLE_CNT_W'(24'h010000);
+            en = 1;
             rx.cycle_cmd = CYCLE_LOAD_PRESET;
             action = rx;
             tick();
@@ -244,16 +235,19 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
 
         // Check unsigned max comparisons and natural wrap without forcing registers.
         en = 0;
+        rst_n = 0;
+        tick();
+        rst_n = 1;
         cfg_bit_cnt_lim = '1;
         cfg_aux0_cnt_lim = '1;
         cfg_aux1_cnt_lim = '1;
         cfg_cyc_cnt_lim = '1;
-        cfg_cyc_cnt = '1;
-        cfg_we = 1;
-        tick();
-        cfg_we = 0;
+        cfg_cyc_cnt_preset = '1;
         en = 1;
         rx = '0;
+        rx.cycle_cmd = CYCLE_LOAD_PRESET;
+        action = rx;
+        tick();
         check(8'h02, 0, "full-width cycle count and limit, including high 24 bits");
         rx.cycle_cmd = CYCLE_INCREMENT;
         action = rx;
@@ -275,18 +269,15 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         en = 0;
         cfg_bit_cnt_lim = 0;
         cfg_cyc_cnt_lim = 0;
-        cfg_cyc_cnt = 0;
         cfg_aux0_cnt_lim = 0;
         cfg_aux1_cnt_lim = 0;
-        cfg_we = 1;
         tick();
-        cfg_we = 0;
         check(8'h1b, 0, "explicit zero limits");
         en = 1;
         tick();
         check(8'h1b, 0, "zero limits after increments");
 
-        // Reset must clear flags, counts, and limits asynchronously.
+        // Reset must clear flags and counts asynchronously; limits are external.
         rx.flag0_cmd = FLAG_SET;
         rx.flag1_cmd = FLAG_SET;
         action = rx;
@@ -303,10 +294,7 @@ module misc_test_case import fsm_ctrl_pkg::*, fsm_misc_pkg::*; #(
         cfg_cyc_cnt_preset = CYCLE_CNT_W'(25);
         cfg_aux0_cnt_lim = 1;
         cfg_aux1_cnt_lim = 1;
-        cfg_we = 1;
         tick();
-        cfg_we = 0;
-        cfg_cyc_cnt_preset = CYCLE_CNT_W'(49);
         check(0, 0, "new nonzero limits reveal reset counts");
         en = 1;
         bit_count_inc = 0;

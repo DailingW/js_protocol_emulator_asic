@@ -19,6 +19,7 @@ project:
   source_files:
     - "pkg/fsm_ctrl_pkg.sv"
     - "pkg/fsm_misc_pkg.sv"
+    - "csr_controller.sv"
     - "tt_um_protocolemu_dailingw.sv"
     - "sram/sram.sv"
     - "sram/sram_banks.sv"

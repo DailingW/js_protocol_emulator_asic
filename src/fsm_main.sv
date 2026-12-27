@@ -9,10 +9,8 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     output logic [7:0] uio_oe,              // physical pad output enables
     output logic host_event,
 
-    // Parallel setup write from the SPI controller, synchronous to clk.
-    // Reset before configuring; present all values with cfg_we high while
-    // both FSMs are disabled.
-    input logic cfg_we,
+    // Static setup from csr_controller, synchronous to clk.
+    // Reset before configuring; change these values while both FSMs are disabled.
     input rx_fsm_csr_t cfg_rx,
     input tx_fsm_csr_t cfg_tx,
     input logic [7:0] cfg_uio_oe,
@@ -54,24 +52,20 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
 // Each direction owns two 64x64 macros. A read completes after the accepting
 // rising edge with state_word_valid high; writes/idle hold state_word.
 // Reset blocks accesses without clearing SRAM. Program words before use.
-logic cfg_loaded;
-logic rx_run, tx_run;
 logic rx_runtime_read, tx_runtime_read;
 logic rx_execute, tx_execute;
 state_t next_state_rx, next_state_tx;
 
-assign rx_run = rx_en && cfg_loaded;
-assign tx_run = tx_en && cfg_loaded;
 // Tag runtime reads so a programming readback cannot execute as the first state.
-assign rx_execute = rx_run && rx_runtime_read && state_word_rx_valid;
-assign tx_execute = tx_run && tx_runtime_read && state_word_tx_valid;
+assign rx_execute = rx_en && rx_runtime_read && state_word_rx_valid;
+assign tx_execute = tx_en && tx_runtime_read && state_word_tx_valid;
 
 sram_logic u_state_mem_rx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(rx_run || (!rx_en && state_mem_rx_en)),
+    .en(rx_en || state_mem_rx_en),
     .we(!rx_en && state_mem_rx_we),
-    .word_addr(rx_run ? (rx_execute ? next_state_rx : state_rx) : state_mem_rx_addr),
+    .word_addr(rx_en ? (rx_execute ? next_state_rx : state_rx) : state_mem_rx_addr),
     .wdata(state_mem_rx_wdata),
     .wmask(state_mem_rx_wmask),
     .rdata(state_word_rx),
@@ -81,9 +75,9 @@ sram_logic u_state_mem_rx (
 sram_logic u_state_mem_tx (
     .clk(clk),
     .rst_n(rst_n),
-    .en(tx_run || (!tx_en && state_mem_tx_en)),
+    .en(tx_en || state_mem_tx_en),
     .we(!tx_en && state_mem_tx_we),
-    .word_addr(tx_run ? (tx_execute ? next_state_tx : state_tx) : state_mem_tx_addr),
+    .word_addr(tx_en ? (tx_execute ? next_state_tx : state_tx) : state_mem_tx_addr),
     .wdata(state_mem_tx_wdata),
     .wmask(state_mem_tx_wmask),
     .rdata(state_word_tx),
@@ -107,31 +101,14 @@ always_ff @(posedge clk or negedge rst_n) begin
 end
 
 /*
-Flip Flop CSRs (per fsm_main, 1 RX + 1 TX FSM)
-Initialization: write cfg_rx, cfg_tx and cfg_uio_oe with cfg_we while both FSMs are disabled.
-  - Bit order map, 8x 3b per FSM, 48b total (data lane to physical pad)
-  - RX/TX datapath width, 3b per FSM, 6b total (number of data lanes minus one)
-  - Initial bit, cycle, aux0, aux1 counter values, 4x 16b per FSM, 128b total
-  - Respective counter limits, 4x 16b per FSM, 128b total
-  - Cycle counter preset, 16b per FSM, 32b total (CYCLE_LOAD_PRESET)
-  - Initial state counter, 6b per FSM, 12b total
-  - Initial flags, 2b per FSM, 4b total (local flag and outgoing handshake flag)
-  - Three RX patterns, masks and lengths, 3x (32b + 32b + 6b) = 210b
-  - TX clock pad index and enable, 3b + 1b; period and idle level, 16b + 1b = 21b total
-  - TX control pad map, 4x 3b; enables and initial levels, 4b + 4b = 20b total
-  - TX data pad output-enable mask, 8b
-  - Physical pad open-drain enable mask, 8b (e.g. I2C)
-  Total: cfg_rx (389b) + cfg_tx (228b) + cfg_uio_oe (8b) = 625b
- 
-Additional initialization CSRs (planned):
-  - (optional) Alternate counter limits, 4x 16b per FSM, 128b per additional bank
-  - (optional) Manual control-pad override enable/value, 2b (initialize override disabled)
- 
-SPI controller registers: RX/TX run enables, 2b (initialize disabled).
-SRAM programming and runtime
-status (FIFO levels, done/event, overflow/underrun, pad conflicts) are separate.
+Dynamic FSM registers (per fsm_main, 1 RX + 1 TX FSM)
+Initialization: reset to zero; update through FSM actions during execution.
+  - Bit, cycle, aux0, aux1 counters, 4x 16b per FSM, 128b total
+  - State counter, 6b per FSM, 12b total
+  - Flags, 2b per FSM, 4b total (local flag and outgoing handshake flag)
+  Total: 144b. Static CSRs reside in csr_controller and feed this module directly.
 
-TX modes (selected through tx_width and bit_order_map):
+NOTE: TX modes (selected through tx_width and bit_order_map):
   - Serial (width = 0): stream one payload bit per accepted advance, e.g. UART or SPI.
   - Parallel (width = 1..7): assemble 2..8 payload bits and launch them together.
         - Width = 7 also supports a raw 8b pad image packaged by the host, assembled
@@ -161,46 +138,20 @@ logic [3:0][2:0] tx_control_pad_map;
 logic [3:0] tx_control_pad_en;
 logic [3:0] tx_control_initial_level;
 
-logic csr_write;
-
-// The same qualified strobe loads the registers owned by both misc instances.
-assign csr_write = cfg_we && !rx_en && !tx_en;
-
-always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-        cfg_loaded <= 1'b0;
-        rx_width <= '0;
-        tx_width <= '0;
-        bit_order_map_rx <= '0;
-        bit_order_map_tx <= '0;
-        output_enable_mask <= '0;
-        open_drain_mask <= '0;
-        rx_patterns <= '0;
-        tx_clk_period <= '0;
-        tx_clk_en <= 1'b0;
-        tx_clk_idle <= 1'b0;
-        tx_clk_pad <= '0;
-        tx_control_pad_map <= '0;
-        tx_control_pad_en <= '0;
-        tx_control_initial_level <= '0;
-    end else if (csr_write) begin
-        cfg_loaded <= 1'b1;
-        rx_width <= cfg_rx.width;
-        tx_width <= cfg_tx.width;
-        bit_order_map_rx <= cfg_rx.bit_order_map;
-        bit_order_map_tx <= cfg_tx.bit_order_map;
-        output_enable_mask <= cfg_uio_oe;
-        open_drain_mask <= cfg_tx.open_drain_mask;
-        rx_patterns <= cfg_rx.patterns;
-        tx_clk_period <= cfg_tx.clk_period;
-        tx_clk_en <= cfg_tx.clk_en;
-        tx_clk_idle <= cfg_tx.clk_idle;
-        tx_clk_pad <= cfg_tx.clk_pad;
-        tx_control_pad_map <= cfg_tx.control_pad_map;
-        tx_control_pad_en <= cfg_tx.control_pad_en;
-        tx_control_initial_level <= cfg_tx.control_initial_level;
-    end
-end
+assign rx_width = cfg_rx.width;
+assign tx_width = cfg_tx.width;
+assign bit_order_map_rx = cfg_rx.bit_order_map;
+assign bit_order_map_tx = cfg_tx.bit_order_map;
+assign output_enable_mask = cfg_uio_oe;
+assign open_drain_mask = cfg_tx.open_drain_mask;
+assign rx_patterns = cfg_rx.patterns;
+assign tx_clk_period = cfg_tx.clk_period;
+assign tx_clk_en = cfg_tx.clk_en;
+assign tx_clk_idle = cfg_tx.clk_idle;
+assign tx_clk_pad = cfg_tx.clk_pad;
+assign tx_control_pad_map = cfg_tx.control_pad_map;
+assign tx_control_pad_en = cfg_tx.control_pad_en;
+assign tx_control_initial_level = cfg_tx.control_initial_level;
 
 // On the first runtime read, fetch the current state without executing it.
 // Each later edge executes that state and simultaneously fetches its successor.
@@ -209,10 +160,8 @@ always_ff @(posedge clk or negedge rst_n) begin
         state_rx <= '0;
         rx_runtime_read <= 1'b0;
     end else begin
-        rx_runtime_read <= rx_run;
-        if (csr_write) begin
-            state_rx <= cfg_rx.state_cnt;
-        end else if (rx_execute) begin
+        rx_runtime_read <= rx_en;
+        if (rx_execute) begin
             state_rx <= next_state_rx;
         end
     end
@@ -223,10 +172,8 @@ always_ff @(posedge clk or negedge rst_n) begin
         state_tx <= '0;
         tx_runtime_read <= 1'b0;
     end else begin
-        tx_runtime_read <= tx_run;
-        if (csr_write) begin
-            state_tx <= cfg_tx.state_cnt;
-        end else if (tx_execute) begin
+        tx_runtime_read <= tx_en;
+        if (tx_execute) begin
             state_tx <= next_state_tx;
         end
     end
@@ -318,18 +265,11 @@ misc u_misc_rx (
     .en(rx_execute),
     .action(action_rx),
     .bit_count_inc(bit_count_inc_rx),
-    .cfg_we(csr_write),
     .cfg_bit_cnt_lim(cfg_rx.bit_cnt_lim),
     .cfg_cyc_cnt_lim(cfg_rx.cyc_cnt_lim),
     .cfg_cyc_cnt_preset(cfg_rx.cyc_cnt_preset),
     .cfg_aux0_cnt_lim(cfg_rx.aux0_cnt_lim),
     .cfg_aux1_cnt_lim(cfg_rx.aux1_cnt_lim),
-    .cfg_bit_cnt(cfg_rx.bit_cnt),
-    .cfg_cyc_cnt(cfg_rx.cyc_cnt),
-    .cfg_aux0_cnt(cfg_rx.aux0_cnt),
-    .cfg_aux1_cnt(cfg_rx.aux1_cnt),
-    .cfg_flag0(cfg_rx.flag0),
-    .cfg_flag1(cfg_rx.flag1),
     .ready(rx_capacity_ready),  // Serializer capacity only until RX staging is connected.
     .pattern_match(pattern_match_rx),
     .partner_flag1(flag1_tx),
@@ -342,18 +282,11 @@ misc u_misc_tx (
     .en(tx_execute),
     .action(action_tx),
     .bit_count_inc(bit_count_inc_tx),
-    .cfg_we(csr_write),
     .cfg_bit_cnt_lim(cfg_tx.bit_cnt_lim),
     .cfg_cyc_cnt_lim(cfg_tx.cyc_cnt_lim),
     .cfg_cyc_cnt_preset(cfg_tx.cyc_cnt_preset),
     .cfg_aux0_cnt_lim(cfg_tx.aux0_cnt_lim),
     .cfg_aux1_cnt_lim(cfg_tx.aux1_cnt_lim),
-    .cfg_bit_cnt(cfg_tx.bit_cnt),
-    .cfg_cyc_cnt(cfg_tx.cyc_cnt),
-    .cfg_aux0_cnt(cfg_tx.aux0_cnt),
-    .cfg_aux1_cnt(cfg_tx.aux1_cnt),
-    .cfg_flag0(cfg_tx.flag0),
-    .cfg_flag1(cfg_tx.flag1),
     .ready(tx_group_available),
     .pattern_match(pattern_match_rx),
     .partner_flag1(flag1_rx),

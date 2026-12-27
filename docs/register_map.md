@@ -1,6 +1,6 @@
 # Register map and host interface
 
-This is the proposed host-interface specification for the single `fsm_main` instance, which contains one RX FSM and one TX FSM. The register addresses below are the interface to implement in the main-module configuration controller. The SPI peripheral and FSM datapaths already exist; the address decoder, CDC command transport, mailbox, and FIFO level reporting are still to be implemented.
+This is the host-interface specification for the single `fsm_main` instance, which contains one RX FSM and one TX FSM. [`csr_controller.sv`](../src/csr_controller.sv) implements the core register addresses, run control, and state SRAM programming window in the chip-clock domain. The SPI peripheral and FSM datapaths already exist; the CDC command transport, mailbox, FIFO level reporting, and top-level integration are still to be implemented.
 
 ## Addressing and transport
 
@@ -18,7 +18,7 @@ The first MISO command byte returns a snapshot of `SPI_STATUS`. The implementati
 
 | Address range | Group | Location |
 |---|---|---|
-| `0x00–0x02` | Run control, configuration commit, pad output permissions | Chip clock |
+| `0x00–0x02` | Run control, reserved byte, pad output permissions | Chip clock |
 | `0x03–0x07` | SPI status, stream availability, deferred read mailbox | SPI clock |
 | `0x08–0x39` | RX setup CSRs | Chip clock |
 | `0x3A–0x3F` | Reserved | — |
@@ -36,8 +36,8 @@ R/W denotes a readable and writable register, RO a read-only register, and WO a 
 
 | Address | Register | Access | Fields and behavior |
 |---|---|---|---|
-| `0x00` | `RUN_CONTROL` | R/W | `[0]` RX enable, `[1]` TX enable, `[7:2]` reserved. Reset is `0x00`. Nonzero enables require a committed configuration. |
-| `0x01` | `CFG_COMMIT` | WO | Write `0x01` to load all setup CSRs into `fsm_main` on one qualified `cfg_we` edge. Both run enables must be zero. A zero write does nothing. |
+| `0x00` | `RUN_CONTROL` | R/W | `[0]` RX enable, `[1]` TX enable, `[7:2]` reserved. Reset is `0x00`. |
+| `0x01` | Reserved | — | Available for future use. |
 | `0x02` | `PAD_OE` | R/W | `[7:0]` maps directly to `cfg_uio_oe`; each bit grants output permission to that physical UIO pad. |
 | `0x03` | `SPI_STATUS` | RO (SPI) | SPI-local status bits defined below. |
 | `0x04` | `TX_FREE` | RO (SPI) | Conservative number of free bit entries in the host-to-FSM payload FIFO. |
@@ -45,7 +45,7 @@ R/W denotes a readable and writable register, RO a read-only register, and WO a 
 | `0x06` | `READ_REQ` | WO (SPI) | `[6:0]` core register address to read; `[7]` reserved. The request travels through the ordered command queue. |
 | `0x07` | `READ_DATA` | RO (SPI) | Most recent completed core-read byte. Read only with `SPI_STATUS.READ_VALID = 1`. Returns zero while invalid. |
 
-`RUN_CONTROL`, `PAD_OE`, and the configuration banks live in the chip-clock domain. Configuration writes update a shadow register bank; `CFG_COMMIT` transfers its values to the active FSM registers. A configuration write marks the shadow configuration as uncommitted. SRAM writes can occur before or after commit, while the target FSM is stopped. A valid commit does not attest that the required SRAM state words have been programmed; the host ensures that before starting the FSM.
+`RUN_CONTROL`, `PAD_OE`, and the configuration banks live in the chip-clock domain. Each configuration write directly updates the addressed static CSR in `csr_controller` while both run enables are zero. SRAM writes are allowed while the target FSM is stopped. The host ensures that the required CSRs and SRAM state words have been programmed before setting a run enable.
 
 ### `SPI_STATUS` bit layout
 
@@ -79,26 +79,22 @@ Only the SPI-local RO registers support immediate SPI register reads. Read all c
 
 ## Common RX and TX setup registers
 
-The RX bank starts at `0x08`; the TX bank starts at `0x40`. Both directions share a common layout for datapath mapping, initial FSM state, counters, and flags. These fields feed `rx_fsm_csr_t` and `tx_fsm_csr_t`.
+The RX bank starts at `0x08`; the TX bank starts at `0x40`. Both directions share a common layout for datapath mapping, counter limits and the cycle preset. These fields feed `rx_fsm_csr_t` and `tx_fsm_csr_t`.
 
-All registers in these setup banks are R/W shadow configuration. Writes and commits are accepted only while both FSMs are disabled. Reads return the configured initial values and limits; live counters are separate runtime state.
+All implemented registers in these setup banks are R/W static configuration. Writes are accepted only while both FSMs are disabled; reads return the stored values during configuration or execution. The existing address assignments have been retained, with the former runtime-initialization addresses reserved for future use.
 
 | RX address | TX address | Register | Width | Description |
 |---|---|---|---:|---|
 | `0x08–0x0A` | `0x40–0x42` | `BIT_ORDER_MAP` | 24 | Eight packed three-bit physical pad indices |
-| `0x0B` | `0x43` | `DATAPATH_CFG` | 5 | `[2:0]` width (lanes minus one), `[3]` initial `flag0`, `[4]` initial `flag1` |
-| `0x0C` | `0x44` | `INITIAL_STATE` | 6 | `[5:0]` initial SRAM state address |
-| `0x0D–0x0E` | `0x45–0x46` | `BIT_COUNT_INIT` | 16 | Initial bit counter |
-| `0x0F–0x10` | `0x47–0x48` | `CYCLE_COUNT_INIT` | 16 | Initial system-clock cycle counter |
-| `0x11–0x12` | `0x49–0x4A` | `AUX0_COUNT_INIT` | 16 | Initial auxiliary counter 0 |
-| `0x13–0x14` | `0x4B–0x4C` | `AUX1_COUNT_INIT` | 16 | Initial auxiliary counter 1 |
+| `0x0B` | `0x43` | `DATAPATH_CFG` | 3 | `[2:0]` width (lanes minus one), `[7:3]` reserved |
+| `0x0C–0x14` | `0x44–0x4C` | Reserved | — | Available for future runtime debug access |
 | `0x15–0x16` | `0x4D–0x4E` | `BIT_COUNT_LIMIT` | 16 | Bit-counter comparison threshold |
 | `0x17–0x18` | `0x4F–0x50` | `CYCLE_COUNT_LIMIT` | 16 | Cycle-counter comparison threshold |
 | `0x19–0x1A` | `0x51–0x52` | `AUX0_COUNT_LIMIT` | 16 | Auxiliary counter 0 threshold |
 | `0x1B–0x1C` | `0x53–0x54` | `AUX1_COUNT_LIMIT` | 16 | Auxiliary counter 1 threshold |
 | `0x1D–0x1E` | `0x55–0x56` | `CYCLE_COUNT_PRESET` | 16 | Value loaded by `CYCLE_LOAD_PRESET` during execution |
 
-The common group occupies 23 addresses per direction. In `DATAPATH_CFG`, bits 7:5 are reserved. In `INITIAL_STATE`, bits 7:6 are reserved. The width field ranges from 0 (one lane) through 7 (eight lanes).
+The common group occupies 23 addresses per direction, of which 14 contain static CSRs and nine are reserved. The width field ranges from 0 (one lane) through 7 (eight lanes).
 
 For `BIT_ORDER_MAP`, physical pad `map[i]` occupies bits `[3*i+2 : 3*i]` of the 24-bit value, with lane 0 in bits 2:0. Write the three bytes least significant first. Only lanes 0 through the configured width are active. RX may observe output pads; TX data, clock and enabled control assignments must use distinct physical pads.
 
@@ -134,9 +130,9 @@ For an eight-bit pattern `0xA0` with an ignored low bit, write `0x000000A0` to `
 | `0x5C` | `CONTROL_CONFIG` | 8 | `[3:0]` control channel enables; `[7:4]` initial logical levels for channels 3:0 |
 | `0x5D` | `OPEN_DRAIN_MASK` | 8 | One bit per physical UIO pad. Set a bit to enable open-drain behavior. |
 
-All entries are R/W shadow configuration. The TX FSM's `clock_cmd` controls the clock generator, and `control_level[3:0]` sets the enabled logical control-channel levels. `CONTROL_PAD_MAP[3*i+2:3*i]` assigns channel `i` to its physical pad. Clock and GPIO mappings are independent of the TX payload lanes.
+All entries are R/W static configuration. The TX FSM's `clock_cmd` controls the clock generator, and `control_level[3:0]` sets the enabled logical control-channel levels. `CONTROL_PAD_MAP[3*i+2:3*i]` assigns channel `i` to its physical pad. Clock and GPIO mappings are independent of the TX payload lanes.
 
-`PAD_OE` is the global output-permission mask. A clock or control pad must be enabled in its own configuration AND permitted by `PAD_OE`. The remaining enabled pads form the payload drive mask in the current RTL, so include only intended output pads in `PAD_OE`. `data_mode` further enables/releases those payload pads. `OPEN_DRAIN_MASK` applies after all logical drive sources are combined: a logical one releases an open-drain pad, and a logical zero drives it low. Each pad's input remains observable. Committing the setup can enable clock and GPIO outputs before the TX FSM starts. Stopping execution holds the last commanded output levels and drive mode.
+`PAD_OE` is the global output-permission mask. A clock or control pad must be enabled in its own configuration AND permitted by `PAD_OE`. The remaining enabled pads form the payload drive mask in the current RTL, so include only intended output pads in `PAD_OE`. `data_mode` further enables/releases those payload pads. `OPEN_DRAIN_MASK` applies after all logical drive sources are combined: a logical one releases an open-drain pad, and a logical zero drives it low. Each pad's input remains observable. Configuration writes can enable clock and GPIO outputs before the TX FSM starts. Write `PAD_OE` last if the pads should remain released while configuring. Stopping execution holds the last commanded output levels and drive mode.
 
 Configuration should assign distinct active TX data, clock and GPIO pads. Current RTL gives clock priority over GPIO and GPIO priority over payload for overlapping assignments; overlaps are a host configuration error. A future debug diagnostic can report mapping conflicts.
 
@@ -179,12 +175,12 @@ The selected 23-bit action is interpreted as `rx_action_t` or `tx_action_t`, as 
 | Address | Register | Access | Description |
 |---|---|---|---|
 | `0x71` | `CMD_FREE` | RO (SPI) | Conservative number of free entries in the ordered configuration command FIFO |
-| `0x72` | `CORE_STATUS` | RO (core) | `[0]` configuration committed, `[1]` RX run enable, `[2]` TX run enable, `[3]` sticky core command error, `[7:4]` reserved |
+| `0x72` | `CORE_STATUS` | RO (core) | `[0]` reserved, `[1]` RX run enable, `[2]` TX run enable, `[3]` sticky core command error, `[7:4]` reserved |
 | `0x73` | `RX_STATE` | RO (core) | `[5:0]` current RX state address |
 | `0x74` | `TX_STATE` | RO (core) | `[5:0]` current TX state address |
 | `0x75–0x7E` | Reserved | — | Future debug/status extensions |
 
-`CORE_ERROR` is set by rejected core commands, including configuration writes during execution, SRAM accesses while the selected FSM is running, and nonzero run enables before a configuration commit. It clears on chip reset. The state-address registers describe runtime state, whereas `INITIAL_STATE` in each setup bank describes the configured starting address. Live counters are not exposed at present; reserve the debug region for a later expansion rather than mixing live state into the initialization registers.
+`CORE_ERROR` is set by rejected core commands, including configuration writes during execution, SRAM accesses while the selected FSM is running, accesses to reserved addresses, and writes to read-only registers. Invalid reads return zero. The error clears on chip reset. The state-address registers describe runtime state. Live counters and flags can be exposed in reserved addresses later for debugging.
 
 The existing `host_event` output is a registered level combining the RX and TX event actions. The top level can route it to a dedicated `uo_out` pin; it is not a sticky state register.
 
@@ -199,18 +195,23 @@ The current streaming command always attempts both directions. For example, to p
 ## Startup and configuration access rules
 
 1. Assert and release hardware reset with CS_N high. Reset clears FIFO pointers, configuration storage, and FSM execution state. Supply enough SCLK edges with CS_N high for the SPI-domain reset synchronizer to release before the first command (for a two-stage synchronizer, at least two rising edges). Program required SRAM words because the memory itself is not reset.
-2. Keep `RUN_CONTROL = 0x00`. Write the RX, TX, and pad configuration bytes into the shadow registers. Use `CMD_FREE` or `CMD_READY` to avoid overflowing the command queue.
-3. Write `0x01` to `CFG_COMMIT` to issue one `cfg_we` pulse while both FSMs are disabled. Wait for the commit edge to be consumed before any START operation is accepted.
-4. Program the RX/TX SRAM state words through the programming window. Steps 3 and 4 may be exchanged while the run enables are zero. Optional readback uses the mailbox.
-5. Write `0x01` for RX-only, `0x02` for TX-only, or `0x03` for both to `RUN_CONTROL`. The runtime state-fetch logic inside `fsm_main` fetches the initial state and gates actions until a valid fetched word is available.
-6. Exchange payload through `STREAM_CMD`. Stop either direction by updating `RUN_CONTROL`. Re-enabling a stopped direction resumes its retained runtime state. For a fresh configuration and datapath state, reset and repeat the setup sequence; a commit alone reloads setup registers and counters but leaves payload FIFOs, matcher history, and other datapath state intact.
+2. Keep `RUN_CONTROL = 0x00`. Write the RX, TX, and pad configuration bytes relevant to the protocol. Unwritten fields retain their reset values. Use `CMD_FREE` or `CMD_READY` to avoid overflowing the command queue.
+3. Program the RX/TX SRAM state words through the programming window. Steps 2 and 3 may be exchanged while the run enables are zero. Optional readback uses the mailbox.
+4. Write `0x01` for RX-only, `0x02` for TX-only, or `0x03` for both to `RUN_CONTROL`. Each FSM starts at state 0 after reset. The runtime state-fetch logic inside `fsm_main` gates actions until a valid fetched word is available.
+5. Exchange payload through `STREAM_CMD`. Stop either direction by updating `RUN_CONTROL`. Re-enabling a stopped direction resumes its retained runtime state. For a fresh configuration and datapath state, reset and repeat the setup sequence.
 
-The programmed registers contain 625 meaningful bits: 389 RX bits, 228 TX bits, and eight pad-enable bits. The byte-aligned map occupies 81 bytes: 50 RX bytes, 30 TX bytes, and one shared pad-mask byte. The remaining bits in those bytes are reserved padding. The shadow bank feeds the existing parallel `cfg_we` interface, so its storage is in addition to the active registers inside `fsm_main`. If area becomes tight, the static configuration can later be held in one bank with writes gated while stopped, while retaining this byte-address map.
+## Static and dynamic register storage
+
+The static configuration contains 481 meaningful bits: 317 RX bits, 156 TX bits, and eight pad-enable bits. The byte-aligned map uses 63 implemented setup bytes: 41 RX bytes, 21 TX bytes, and one shared pad-mask byte. `csr_controller` owns this single bank and continuously drives `cfg_rx`, `cfg_tx`, and `cfg_uio_oe` into `fsm_main`. In particular, `misc` uses the static counter limits and cycle preset directly.
+
+The dynamic FSM registers contain 144 bits: four 16-bit counters, two one-bit flags, and one six-bit state address per direction. `fsm_main` and its `misc` instances reset these registers to zero and update them through runtime actions. The initial state is therefore always state 0, and programmed actions can set flags or load the cycle preset. Setup writes are complete before the run-enable command is processed, so a separate configuration commit strobe and duplicate configuration bank are unnecessary.
 
 ## Main-module interface and future JTAG
 
-The core register decoder should operate in the chip `clk` domain independently of how a command arrives. Its request interface can carry an address (7 bits), read/write operation, write data (8 bits), and valid/ready handshake. A core read returns an 8-bit response with valid/ready handshake. The SPI frontend provides an ordered async write-command FIFO carrying `{addr[6:0], wdata[7:0]}`; `READ_REQ` is decoded into a core read operation. A response FIFO or bundled-data mailbox returns read results to the SCLK domain. START and CSR commits must be processed in that same command order, with the commit and SRAM operations complete before execution is enabled.
+The core register decoder operates in the chip `clk` domain independently of how a command arrives. Its request interface is `req_valid`, `req_ready`, `req_write`, `req_addr[6:0]`, and `req_wdata[7:0]`. A request is accepted on a rising `clk` edge with both valid and ready asserted. Every read returns one byte on `rsp_rdata[7:0]`, held with `rsp_valid` until `rsp_ready` is asserted. Writes have no response; failed commands set `CORE_ERROR`. During an outstanding SRAM read or an unconsumed response the controller deasserts `req_ready`.
 
-A future JTAG frontend can enqueue the same core read/write requests, arbitrate access with SPI, and route replies to the requesting frontend. Core configuration addresses, state SRAM access, commit semantics, and runtime debug addresses remain the same for both transports. SPI-local status and the SPI read mailbox belong only to the SPI frontend. Reserve the unused dedicated input/output pins for possible JTAG and host-event signals; actual pin assignments can be chosen during top-level hookup.
+The SPI frontend will provide an ordered async write-command FIFO carrying `{addr[6:0], wdata[7:0]}`; `READ_REQ` is decoded into a core read operation. A response FIFO or bundled-data mailbox returns read results to the SCLK domain. Run enables must be processed in that same command order, after all preceding configuration and SRAM writes.
 
-Implementation dependencies for the main module are the two payload `async_fifo` instances, the ordered command CDC, the shadow CSR bank and address decoder, SRAM byte-write/readback logic, and the SPI-local status/read-response logic. FIFO reset must be asserted in both domains together and released safely with respect to each domain; CS transitions reset SPI frame state only. The current physical-design configuration also needs its four SRAM hierarchy paths updated after the top-level instance is chosen.
+A future JTAG frontend can enqueue the same core read/write requests, arbitrate access with SPI, and route replies to the requesting frontend. Core configuration addresses, state SRAM access, run control, and runtime debug addresses remain the same for both transports. SPI-local status and the SPI read mailbox belong only to the SPI frontend. Reserve the unused dedicated input/output pins for possible JTAG and host-event signals; actual pin assignments can be chosen during top-level hookup.
+
+Remaining implementation dependencies for the main module are the two payload `async_fifo` instances, the ordered command CDC, and the SPI-local status/read-response logic. FIFO reset must be asserted in both domains together and released safely with respect to each domain; CS transitions reset SPI frame state only. The current physical-design configuration also needs its four SRAM hierarchy paths updated after the top-level instance is chosen.

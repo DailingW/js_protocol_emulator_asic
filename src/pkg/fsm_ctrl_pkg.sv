@@ -205,34 +205,28 @@ typedef struct packed {
     logic [5:0]  length;
 } rx_pattern_csr_t;
 
-// RX setup values for the parallel CSR write in fsm_main (389 bits).
+// RX static setup values supplied by csr_controller (317 bits).
 typedef struct packed {
-    logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
+    logic [23:0]     bit_order_map;  // Each lane selects a pad at [3*i +: 3].
     logic [2:0]      width;          // Number of lanes minus one.
-    logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
     logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
     logic [15:0]     cyc_cnt_preset;
-    logic            flag0, flag1;
     rx_pattern_csr_t [2:0] patterns; // Indices 0..2 correspond to MATCH_PATTERN1..3.
-    state_t          state_cnt;
 } rx_fsm_csr_t;
 
-// TX setup values for the parallel CSR write in fsm_main (228 bits).
+// TX static setup values supplied by csr_controller (156 bits).
 typedef struct packed {
-    logic [7:0][2:0] bit_order_map;  // Each lane selects a pad.
+    logic [23:0]     bit_order_map;  // Each lane selects a pad at [3*i +: 3].
     logic [2:0]      width;          // Number of lanes minus one.
-    logic [15:0]     bit_cnt, cyc_cnt, aux0_cnt, aux1_cnt;
     logic [15:0]     bit_cnt_lim, cyc_cnt_lim, aux0_cnt_lim, aux1_cnt_lim;
     logic [15:0]     cyc_cnt_preset;
-    logic            flag0, flag1;
     logic [15:0]     clk_period;            // Dedicated autonomous CLK pad and set period
     logic            clk_en, clk_idle;
     logic [2:0]      clk_pad;
-    logic [3:0][2:0] control_pad_map;       // 4 control pads mapped, configurable with actions
+    logic [11:0]     control_pad_map;       // 4 control pads mapped, configurable with actions
     logic [3:0]      control_pad_en;
     logic [3:0]      control_initial_level;
     logic [7:0]      open_drain_mask;       // One bit per physical UIO pad.
-    state_t          state_cnt;
 } tx_fsm_csr_t;
 
 endpackage
