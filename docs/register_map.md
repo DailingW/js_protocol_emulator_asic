@@ -20,7 +20,7 @@ The external protocol pad inputs pass through two system-clock synchronization s
 
 - The register address space is byte-addressed (7-bit addresses, `0x00`–`0x7F`).
 - All multi-byte values use little-endian byte order. The least significant byte is at the lowest register address.
-- Each byte on SPI is transmitted MSB first, in SPI mode 0. Assert CS_N low before the first clock edge and deassert it to end a transaction.
+- Each byte on SPI is transmitted MSB first, in SPI mode 0. Assert CS_N with SCLK low and wait at least one SCLK period before the first rising edge. After the last falling edge, keep SCLK low and CS_N asserted for at least one SCLK period before deasserting CS_N. At 50 MHz this is a 20 ns guard interval at each end of the frame.
 - Write command = `0x80 | address`. Subsequent MOSI bytes are written to consecutive addresses.
 - Read command = `address`. Subsequent MISO bytes return consecutive SPI-local registers. For registers in the chip-clock domain, use the deferred read procedure below.
 - `0xFF` is the full-duplex streaming command. Address `0x7F` is reserved so it cannot collide with that command.

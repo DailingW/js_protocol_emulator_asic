@@ -20,7 +20,6 @@
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "PL_RESIZER_SETUP_SLACK_MARGIN": 0.25,
   "//timing_repair": "Start with timing-driven placement and repair on global-route parasitics. The SRAM input slew and reset fanout are worth repairing before detailed routing.",
-  "PL_TIMING_DRIVEN": true,
   "MAX_TRANSITION_CONSTRAINT": 0.75,
   "MAX_FANOUT_CONSTRAINT": 8,
   "DESIGN_REPAIR_MAX_SLEW_PCT": 25,
@@ -32,7 +31,10 @@
   "LINTER_INCLUDE_PDK_MODELS": 1,
   "//": "If you need a custom clock configuration, read the following documentation first:",
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
-  "CLOCK_PORT": ["clk", "ui_in[1]"],
+  "CLOCK_PORT": [
+    "clk",
+    "ui_in[1]"
+  ],
   "//clock_constraints": "50 MHz core and provisional 50 MHz SCLK. timing.sdc constrains the two independent clocks, SPI half-cycle IO timing and FIFO crossings.",
   "FALLBACK_SDC": "dir::timing.sdc",
   "PNR_SDC_FILE": "dir::timing.sdc",
@@ -74,7 +76,6 @@
   "MAGIC_DEF_LABELS": 0,
   "//": "Only export pin area in LEF (without any connected nets)",
   "MAGIC_WRITE_LEF_PINONLY": 1,
-
   "//sram_hierarchy": "Four 784.48 x 64.36 um macros in two bottom-aligned columns (RX left, TX right). FS puts Metal2 signal pins on top. The 8x4 tile is 1724.16 x 710.64 um; two rows leave a 64.16 um pin-escape corridor and 69.76 um between columns.",
   "FP_MACRO_HORIZONTAL_HALO": 2.0,
   "FP_MACRO_VERTICAL_HALO": 0.48,

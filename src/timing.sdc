@@ -26,14 +26,20 @@ set_false_path -from [get_ports {uio_in[*] rst_n ena}]
 
 # Mode 0: MOSI changes while SCLK is low and is sampled on rising edges.
 # MISO changes on falling edges and is sampled on the next rising edge.
-# CS_N must be stable before the first rising edge of a frame.
 set spi_io_delay [expr {$spi_period * $::env(IO_DELAY_CONSTRAINT) / 100.0}]
-set spi_inputs [get_ports {ui_in[0] ui_in[2]}]
+set spi_mosi [get_ports {ui_in[0]}]
 set spi_output [get_ports {uo_out[0]}]
-set_input_delay -clock $spi_clock -clock_fall -max $spi_io_delay $spi_inputs
-set_input_delay -clock $spi_clock -clock_fall -min 0.0 $spi_inputs
+set_input_delay -clock $spi_clock -clock_fall -max $spi_io_delay $spi_mosi
+set_input_delay -clock $spi_clock -clock_fall -min 0.0 $spi_mosi
 set_output_delay -clock $spi_clock -max $spi_io_delay $spi_output
 set_output_delay -clock $spi_clock -min -1.0 $spi_output
+
+# CS_N controls the frame reset and enables the first MISO bit. The host
+# keeps SCLK low for one SCLK period after asserting CS_N and after the final
+# falling edge before deasserting CS_N. Use a rising-edge reference with the
+# regular IO delay to budget a full cycle for setup and check recovery/removal.
+set spi_cs_n [get_ports {ui_in[2]}]
+set_input_delay -clock $spi_clock $spi_io_delay $spi_cs_n
 
 # Core-clock protocol outputs and dedicated RX/TX host event pins.
 set core_io_delay [expr {$core_period * $::env(IO_DELAY_CONSTRAINT) / 100.0}]
