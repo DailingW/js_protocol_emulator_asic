@@ -54,19 +54,19 @@ there is no CPU address decoder, Ibex handshake, or byte-enable expansion.
 
 Each macro is **784.48 x 64.36 micrometres**, from its LEF and datasheet.
 The 8x4 CMOS5L tile measures **1,724.16 x 710.64 micrometres**. Four macros
-would require at least 3,137.92 micrometres of horizontal space. The first-pass
-floorplan uses two columns near the bottom, RX on the left and TX on the right.
-Both rows are aligned, and all four Metal2 signal-pin faces point up (`FS`).
-The paired memories share an x-coordinate to keep their state-word connections
-local. The horizontal channel is 69.76 micrometres wide and the gap between
-rows is 64.16 micrometres.
+would require at least 3,137.92 micrometres of horizontal space. The floorplan
+uses two centered pairs, RX near the top edge and TX near the bottom edge.
+Within each pair the Metal2 signal-pin faces point toward each other (`FS`
+below, `N` above). All four memories share an x-coordinate to align their
+power columns. Each pin-facing channel is 105.74 micrometres tall, with
+452.96 and 486.72 micrometres of routing corridor to the left and right.
 
 | Instance suffix | Lower-left position | Orientation | Footprint upper-right |
 | --- | --- | --- | --- |
-| `u_state_mem_rx.u_banks.u_lo` | `(3.36, 3.78)` | `FS` | `(787.84, 68.14)` |
-| `u_state_mem_rx.u_banks.u_hi` | `(3.36, 132.30)` | `FS` | `(787.84, 196.66)` |
-| `u_state_mem_tx.u_banks.u_lo` | `(857.60, 3.78)` | `FS` | `(1642.08, 68.14)` |
-| `u_state_mem_tx.u_banks.u_hi` | `(857.60, 132.30)` | `FS` | `(1642.08, 196.66)` |
+| `u_state_mem_rx.u_banks.u_lo` | `(452.96, 468.72)` | `FS` | `(1237.44, 533.08)` |
+| `u_state_mem_rx.u_banks.u_hi` | `(452.96, 638.82)` | `N` | `(1237.44, 703.18)` |
+| `u_state_mem_tx.u_banks.u_lo` | `(452.96, 3.78)` | `FS` | `(1237.44, 68.14)` |
+| `u_state_mem_tx.u_banks.u_hi` | `(452.96, 173.88)` | `N` | `(1237.44, 238.24)` |
 
 Metal2 routing obstructions stop 3 micrometres short of the signal-pin face;
 Metal3/Metal4 obstructions span the footprints. Halos are 2 micrometres
@@ -80,18 +80,18 @@ with `VSS!` to VGND.
 The tile PDN uses vertical Metal4 stripes: width 2.1, spacing 3.52, pitch
 44.96, offset 6.15 micrometres. The 64x64 macro's first left-array VDD and VSS
 columns are at x=4.26 and 9.88, width 2.81, matching the guide's left-array
-phase. The TX column starts exactly 19 grid pitches to the right of the RX
-column. This keeps both columns in phase. The center/support columns and right
-array are irregular, and the top-left Metal4 tile pins rule out some of the RX
-column's supply tracks.
+phase. All four macros start at x=452.96, exactly 10 grid pitches from x=3.36,
+keeping their supply columns in phase with the tile grid. The center/support
+columns and right array are irregular. The centered placement clears the
+top-left Metal4 tile pins.
 `Project.ExtendPowerStripes` reads the actual LEF geometry to move/add stripes;
 its helper is `src/sram/odb_stripes.py`, registered by the root
 `librelane_plugin_prism_pdn.py`. The flow applies the Tiny Tapeout DEF template
 before PDN generation so the stripe allocator can see the final signal pins.
-The first pass retains the every-other-array-column setting because the two
-macro columns occupy most of the tile width and additional stripes also occupy
-Metal4 above the SRAMs. Review connectivity and IR drop before increasing the
-stripe density. `pdn_cfg.tcl` omits LibreLane's unused default per-macro grid.
+The floorplan retains the every-other-array-column setting to preserve Metal4
+routing capacity in the pin-facing channels. Review connectivity and IR drop
+before increasing the stripe density. `pdn_cfg.tcl` omits LibreLane's unused
+default per-macro grid.
 
 KLayout DRC is enabled with the CMOS5L deck. Magic DRC/illegal-overlap rejection
 are disabled for the LEF supply-gap obstruction described in the guide; real
@@ -130,15 +130,15 @@ here are starting values, not completed physical signoff.
 
 A PDN-only preflight using LibreLane 3.0.16, the Prism 8x4 DEF template and
 the current PDK completed through `Project.ExtendPowerStripes`. The four
-SRAMs were fixed at the coordinates above. The RX column received 30
-VPWR/VGND pairs and the TX column received 35. The final grid connectivity
-count was zero for both nets, and the full-height Metal4 power pin rectangles
-cleared all 43 Metal4 tile signal pins by at least 1.89 micrometres. The
+SRAMs were fixed at the coordinates above. Each macro received 35
+VPWR/VGND pairs. The final grid connectivity count was zero for both nets,
+and the full-height Metal4 power pin rectangles cleared all 43 Metal4 tile
+signal pins by at least 2.56 micrometres. The
 initial pdngen warnings about disconnected shapes were resolved by the
 extension step. Standard-cell placement, routing, and signoff remain pending.
 
 The first-pass config uses Slang synthesis, 60% placement target density,
-timing-driven placement, 0.75 ns maximum transition and fanout 8. Post-CTS and
+routability-driven placement, 0.75 ns maximum transition and fanout 8. Post-CTS and
 post-global-route repair handle most high-fanout, slew, setup and hold problems.
 Keep the initial state-word layout for the first run. If routing or timing
 isolates a particular group of state-word signals, a physical bit permutation

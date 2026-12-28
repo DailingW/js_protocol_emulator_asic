@@ -19,7 +19,7 @@
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
   "PL_RESIZER_SETUP_SLACK_MARGIN": 0.25,
-  "//timing_repair": "Start with timing-driven placement and repair on global-route parasitics. The SRAM input slew and reset fanout are worth repairing before detailed routing.",
+  "//timing_repair": "Use standard placement and repair on global-route parasitics. The SRAM input slew and reset fanout are worth repairing before detailed routing.",
   "MAX_TRANSITION_CONSTRAINT": 0.75,
   "MAX_FANOUT_CONSTRAINT": 8,
   "DESIGN_REPAIR_MAX_SLEW_PCT": 25,
@@ -60,10 +60,13 @@
   "//": "Absolute die size",
   "FP_SIZING": "absolute",
   "GRT_ALLOW_CONGESTION": 1,
+  "//routing_debug": "Limit the first centered-floorplan routing attempt so DRC reports can be inspected. Remove DRT_OPT_ITERS and DRT_ANTENNA_REPAIR_ITERS overrides for the final hardening run (defaults 64 and 3).",
+  "DRT_OPT_ITERS": 16,
+  "DRT_ANTENNA_REPAIR_ITERS": 0,
   "DRT_SAVE_DRC_REPORT_ITERS": 4,
   "FP_IO_HLENGTH": 2,
   "FP_IO_VLENGTH": 2,
-  "//sram_pdn": "Metal4 grid phased to the 64x64 LEF's left-array supply columns at x=3.36 and x=857.60 (19 pitches of 44.96 um apart). The extension step handles the irregular middle and right arrays and avoids tile signal pins.",
+  "//sram_pdn": "Metal4 grid phased to the 64x64 LEF's left-array supply columns at x=452.96 (10 pitches of 44.96 um from x=3.36). The extension step handles the irregular middle and right arrays and avoids tile signal pins.",
   "FP_PDN_VWIDTH": 2.1,
   "FP_PDN_VSPACING": 3.52,
   "FP_PDN_VPITCH": 44.96,
@@ -76,7 +79,7 @@
   "MAGIC_DEF_LABELS": 0,
   "//": "Only export pin area in LEF (without any connected nets)",
   "MAGIC_WRITE_LEF_PINONLY": 1,
-  "//sram_hierarchy": "Four 784.48 x 64.36 um macros in two bottom-aligned columns (RX left, TX right). FS puts Metal2 signal pins on top. The 8x4 tile is 1724.16 x 710.64 um; two rows leave a 64.16 um pin-escape corridor and 69.76 um between columns.",
+  "//sram_hierarchy": "Four 784.48 x 64.36 um macros centered in two inward-facing pairs (RX top, TX bottom). FS puts Metal2 signal pins on top, N on the bottom. The 8x4 tile is 1724.16 x 710.64 um; each pair has a 105.74 um pin-facing channel with open routing corridors on both sides.",
   "FP_MACRO_HORIZONTAL_HALO": 2.0,
   "FP_MACRO_VERTICAL_HALO": 0.48,
   "PDN_MACRO_CONNECTIONS": [
@@ -116,50 +119,50 @@
       "instances": {
         "u_fsm.u_state_mem_rx.u_banks.u_lo": {
           "location": [
-            3.36,
-            3.78
+            452.96,
+            468.72
           ],
           "orientation": "FS"
         },
         "u_fsm.u_state_mem_rx.u_banks.u_hi": {
           "location": [
-            3.36,
-            132.30
+            452.96,
+            638.82
           ],
-          "orientation": "FS"
+          "orientation": "N"
         },
         "u_fsm.u_state_mem_tx.u_banks.u_lo": {
           "location": [
-            857.60,
+            452.96,
             3.78
           ],
           "orientation": "FS"
         },
         "u_fsm.u_state_mem_tx.u_banks.u_hi": {
           "location": [
-            857.60,
-            132.30
+            452.96,
+            173.88
           ],
-          "orientation": "FS"
+          "orientation": "N"
         }
       }
     }
   },
   "ROUTING_OBSTRUCTIONS": [
-    "Metal2 3.36 3.78 787.84 65.14",
-    "Metal3 3.36 3.78 787.84 68.14",
-    "Metal4 3.36 3.78 787.84 68.14",
-    "Metal2 3.36 132.30 787.84 193.66",
-    "Metal3 3.36 132.30 787.84 196.66",
-    "Metal4 3.36 132.30 787.84 196.66",
-    "Metal2 857.60 3.78 1642.08 65.14",
-    "Metal3 857.60 3.78 1642.08 68.14",
-    "Metal4 857.60 3.78 1642.08 68.14",
-    "Metal2 857.60 132.30 1642.08 193.66",
-    "Metal3 857.60 132.30 1642.08 196.66",
-    "Metal4 857.60 132.30 1642.08 196.66"
+    "Metal2 452.96 3.78 1237.44 65.14",
+    "Metal3 452.96 3.78 1237.44 68.14",
+    "Metal4 452.96 3.78 1237.44 68.14",
+    "Metal2 452.96 176.88 1237.44 238.24",
+    "Metal3 452.96 173.88 1237.44 238.24",
+    "Metal4 452.96 173.88 1237.44 238.24",
+    "Metal2 452.96 468.72 1237.44 530.08",
+    "Metal3 452.96 468.72 1237.44 533.08",
+    "Metal4 452.96 468.72 1237.44 533.08",
+    "Metal2 452.96 641.82 1237.44 703.18",
+    "Metal3 452.96 638.82 1237.44 703.18",
+    "Metal4 452.96 638.82 1237.44 703.18"
   ],
-  "//stripe_density": "Every-other array pair as in Prism. Both SRAM columns occupy most of the tile width, so start here to retain Metal4 routing capacity. Verify connectivity and IR drop before increasing stripe density.",
+  "//stripe_density": "Every-other array pair as in Prism. All four SRAMs share the central power columns, so start here to retain Metal4 routing capacity in the pin-facing channels. Verify connectivity and IR drop before increasing stripe density.",
   "EXTEND_STRIPES_SRAM_ALL_COLUMNS": false,
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
   "EXTEND_STRIPES_PIN_FACE_MARGIN": 0,

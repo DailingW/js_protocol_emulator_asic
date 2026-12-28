@@ -10,9 +10,9 @@ The CMOS5L 8×4 tile is **1,724.16 × 710.64 µm**. There are four `RM_IHPSG13_1
 
 The SRAM's signal pins are on Metal2 along one long edge. In OpenROAD, orientation `FS` (`MX`) places those pins on the top edge and `N` (`R0`) places them on the bottom edge. Metal2 has preferred vertical routing, Metal3 horizontal routing, and Metal4 vertical routing.
 
-### Centered comparison layout
+### Centered layout
 
-The centered comparison was checked using two inward-facing pairs near the top and bottom of the tile. It leaves the fixed Tiny Tapeout signal pins at the top-left clear of the macros.
+The project configuration uses two inward-facing pairs near the top and bottom of the tile. It leaves the fixed Tiny Tapeout signal pins at the top-left clear of the macros.
 
 ```text
 ┌─────────────────────────────────────────────────┐
@@ -44,7 +44,7 @@ The centered comparison was checked using two inward-facing pairs near the top a
 | `u_fsm.u_state_mem_tx.u_banks.u_hi` | `(452.96, 173.88)` | `N` |
 | `u_fsm.u_state_mem_tx.u_banks.u_lo` | `(452.96, 3.78)` | `FS` |
 
-The two pin-facing channels are 105.74 µm tall. The left and right corridors are 452.96 and 486.72 µm wide. All four memories occupy the same x-range, so their power columns align. At the time of this comparison, the committed `src/config.json` used the earlier two-column bottom layout. The local comparison procedure below reproduces the centered candidate without requiring a permanent configuration change.
+The two pin-facing channels are 105.74 µm tall. The left and right corridors are 452.96 and 486.72 µm wide. All four memories occupy the same x-range, so their power columns align. The checked centered comparison has been applied to `src/config.json`.
 
 ## 2. Prepare the local tools
 
@@ -114,7 +114,7 @@ The following reproduces the comparison without a `tt_tool.py` invocation. It us
 Run from the ASIC repository root. Set `PDN_LAYOUT=current` to check the placement in `src/config.json`, or `centered` to reproduce the comparison above.
 
 ```bash
-export PDN_LAYOUT=centered
+export PDN_LAYOUT=current
 export PDN_RUN="sram_${PDN_LAYOUT}_$(date +%Y%m%d_%H%M%S)"
 export PDN_RUN_DIR="$PWD/runs/$PDN_RUN"
 export PDN_CONFIG="$PWD/runs/${PDN_RUN}_config.json"
@@ -242,7 +242,7 @@ Re-enter the tool environment and set `PDN_RUN_DIR` when opening a new terminal.
 
 Use the GUI's display controls to enable instances, macro pins, Metal2, Metal3, Metal4, and power/ground special nets. Hide unrelated layers to make the macro edges and power shapes easier to see. Layer colors depend on the GUI settings.
 
-1. At full-tile zoom, verify the number of fixed SRAMs, their locations and orientations, and the separate top-left Tiny Tapeout signal pin row. The centered candidate has four macro footprints stacked along the same x-range with two large inward-facing pin channels and open corridors on both sides.
+1. At full-tile zoom, verify the number of fixed SRAMs, their locations and orientations, and the separate top-left Tiny Tapeout signal pin row. The centered layout has four macro footprints stacked along the same x-range with two large inward-facing pin channels and open corridors on both sides.
 2. Zoom in on each pair's facing edges. Metal2 signal pins should face the clear channel. Confirm that the Metal2 routing obstructions leave a 3 µm opening at every signal-pin edge. Metal3/Metal4 obstructions cover the macro footprint. Side corridors should allow access around each pair.
 3. Display the Metal4 power shapes, and highlight `VPWR` and `VGND` separately. Each selected power stripe should overlap its matching SRAM supply column. Confirm that VPWR supplies both `VDD!` and `VDDARRAY!`, and VGND supplies `VSS!`. The stripes should continue across all macros that occupy their x-range.
 4. Inspect the Metal1-to-Metal4 rail vias outside each footprint and the top-left signal pins. Look for power stripes that approach signal-pin rectangles. The `every-other-array-column` mode intentionally leaves unused supply columns. The remaining stripes still need to reach every internal supply region.
@@ -276,7 +276,7 @@ The previous physical preflights completed through the stripe-extension step, wi
 | Two bottom-aligned columns, all pins up | 30 per RX macro, 35 per TX macro | 135 | 0 |
 | Centered top/bottom pairs, pins facing each other | 35 per macro | 111 | 0 |
 
-The centered run also checked geometric clearance against the 43 Metal4 tile signal pin rectangles. The minimum actual two-dimensional clearance to a power-pin rectangle was 2.56 µm. The wider pin-facing channels and shared central power grid make the centered arrangement a candidate for the full P&R attempt. Routing congestion, timing, and IR drop still require the routed design.
+The centered run also checked geometric clearance against the 43 Metal4 tile signal pin rectangles. The minimum actual two-dimensional clearance to a power-pin rectangle was 2.56 µm. The centered arrangement is now the project floorplan for the next P&R attempt. Routing congestion, timing, and IR drop still require the routed design.
 
 The following temporary local checkpoints were used during the comparison. If the files still exist, they can be opened directly using `openroad -gui -no_init -db` and the corresponding path. Regenerate them with the preceding procedure when the temporary directories are gone.
 
