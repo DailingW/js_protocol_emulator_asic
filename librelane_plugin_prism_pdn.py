@@ -12,9 +12,13 @@ the PDN generator through ``meta.substituting_steps``:
 
 """
 import os
+import json
+import re
+from types import SimpleNamespace
 
 from librelane.steps import Step
 from librelane.steps.odb import OdbpyStep
+import librelane.steps.netgen as netgen
 from librelane.config import Variable
 from typing import Optional
 from decimal import Decimal
@@ -53,3 +57,30 @@ class ExtendPowerStripes(OdbpyStep):
         if self.config["EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER"]:
             cmd += ["--sram-array-every-other"]
         return cmd
+
+
+# Netgen writes SRAM power pin names such as \VDD! into its LVS JSON with an
+# invalid escape. Repair these escapes when reading the report, following
+# Prism's workaround, so LibreLane can report the actual LVS errors.
+_BAD_ESCAPE = re.compile(r'\\(\\|[^"\\/bfnrtu])')
+
+
+def _load_netgen_json(report, *args, **kwargs):
+    try:
+        return json.loads(report, *args, **kwargs)
+    except json.JSONDecodeError:
+        repaired = _BAD_ESCAPE.sub(
+            lambda match: r'\\' if match.group(1) == '\\' else r'\\' + match.group(1),
+            report,
+        )
+        return json.loads(repaired, *args, **kwargs)
+
+
+# Limit the workaround to the Netgen step's report reader.
+netgen.json = SimpleNamespace(
+    loads=_load_netgen_json,
+    load=json.load,
+    dumps=json.dumps,
+    dump=json.dump,
+    JSONDecodeError=json.JSONDecodeError,
+)

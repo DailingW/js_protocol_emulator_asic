@@ -55,22 +55,24 @@ there is no CPU address decoder, Ibex handshake, or byte-enable expansion.
 Each macro is **784.48 x 64.36 micrometres**, from its LEF and datasheet.
 The 8x4 CMOS5L tile measures **1,724.16 x 710.64 micrometres**. Four macros
 would require at least 3,137.92 micrometres of horizontal space. The floorplan
-uses two centered pairs, RX near the top edge and TX near the bottom edge.
-Within each pair the Metal2 signal-pin faces point toward each other (`FS`
-below, `N` above). All four memories share an x-coordinate to align their
-power columns. Each pin-facing channel is 105.74 micrometres tall, with
-452.96 and 486.72 micrometres of routing corridor to the left and right.
+uses two bottom-aligned columns, RX at the left edge and TX at the right edge.
+Both rows are aligned and all four Metal2 signal-pin faces point up (`FS`).
+The central routing corridor is 148.64 micrometres wide, the gap between rows
+is 64.16 micrometres, and the area above the SRAMs is open for standard cells.
+Soft placement obstructions reserve the row gaps for signal-pin escape during
+initial global placement, leaving them available for later clock and buffer cells.
 
 | Instance suffix | Lower-left position | Orientation | Footprint upper-right |
 | --- | --- | --- | --- |
-| `u_state_mem_rx.u_banks.u_lo` | `(452.96, 468.72)` | `FS` | `(1237.44, 533.08)` |
-| `u_state_mem_rx.u_banks.u_hi` | `(452.96, 638.82)` | `N` | `(1237.44, 703.18)` |
-| `u_state_mem_tx.u_banks.u_lo` | `(452.96, 3.78)` | `FS` | `(1237.44, 68.14)` |
-| `u_state_mem_tx.u_banks.u_hi` | `(452.96, 173.88)` | `N` | `(1237.44, 238.24)` |
+| `u_state_mem_rx.u_banks.u_lo` | `(3.36, 3.78)` | `FS` | `(787.84, 68.14)` |
+| `u_state_mem_rx.u_banks.u_hi` | `(3.36, 132.30)` | `FS` | `(787.84, 196.66)` |
+| `u_state_mem_tx.u_banks.u_lo` | `(936.48, 3.78)` | `FS` | `(1720.96, 68.14)` |
+| `u_state_mem_tx.u_banks.u_hi` | `(936.48, 132.30)` | `FS` | `(1720.96, 196.66)` |
 
 Metal2 routing obstructions stop 3 micrometres short of the signal-pin face;
 Metal3/Metal4 obstructions span the footprints. Halos are 2 micrometres
-horizontal and 0.48 vertical. Recalculate obstructions when moving a macro.
+horizontal and 0.48 vertical. Recalculate routing and placement obstructions
+when moving a macro.
 
 The config includes GDS, LEF, CDL (`spice`), and three Liberty views. The fast
 standard-cell corner name (`m40C`) maps to the SRAM's available `m55C` file.
@@ -80,16 +82,17 @@ with `VSS!` to VGND.
 The tile PDN uses vertical Metal4 stripes: width 2.1, spacing 3.52, pitch
 44.96, offset 6.15 micrometres. The 64x64 macro's first left-array VDD and VSS
 columns are at x=4.26 and 9.88, width 2.81, matching the guide's left-array
-phase. All four macros start at x=452.96, exactly 10 grid pitches from x=3.36,
-keeping their supply columns in phase with the tile grid. The center/support
-columns and right array are irregular. The centered placement clears the
-top-left Metal4 tile pins.
+phase at the RX column's x=3.36. The TX column's x=936.48 leaves 3.20
+micrometres at the right tile edge. The stripe extension aligns the grid with
+the actual supply columns in both pairs. The center/support columns and
+right array are irregular, and the top-left Metal4 tile pins rule out some
+of the RX column's supply tracks.
 `Project.ExtendPowerStripes` reads the actual LEF geometry to move/add stripes;
 its helper is `src/sram/odb_stripes.py`, registered by the root
 `librelane_plugin_prism_pdn.py`. The flow applies the Tiny Tapeout DEF template
 before PDN generation so the stripe allocator can see the final signal pins.
 The floorplan retains the every-other-array-column setting to preserve Metal4
-routing capacity in the pin-facing channels. Review connectivity and IR drop
+routing capacity. Review connectivity and IR drop
 before increasing the stripe density. `pdn_cfg.tcl` omits LibreLane's unused
 default per-macro grid.
 
@@ -97,6 +100,9 @@ KLayout DRC is enabled with the CMOS5L deck. Magic DRC/illegal-overlap rejection
 are disabled for the LEF supply-gap obstruction described in the guide; real
 GDS DRC, LVS, power connectivity, IR drop, and timing still need validation.
 The stripe helper checks both power nets before publishing zero PDN violations.
+The root LibreLane plugin also applies Prism's Netgen JSON escape workaround
+for the SRAM power pin names, so LVS mismatch counts remain available to the
+normal checker.
 
 ## Standalone checks
 
@@ -130,12 +136,12 @@ here are starting values, not completed physical signoff.
 
 A PDN-only preflight using LibreLane 3.0.16, the Prism 8x4 DEF template and
 the current PDK completed through `Project.ExtendPowerStripes`. The four
-SRAMs were fixed at the coordinates above. Each macro received 35
-VPWR/VGND pairs. The final grid connectivity count was zero for both nets,
-and the full-height Metal4 power pin rectangles cleared all 43 Metal4 tile
-signal pins by at least 2.56 micrometres. The
+SRAMs were fixed at the coordinates above. The RX macros received 30 and the
+TX macros received 35 VPWR/VGND pairs each. The final grid connectivity
+count was zero for both nets, and the full-height Metal4 power pin rectangles
+cleared all 43 Metal4 tile signal pins by at least 3.36 micrometres. The
 initial pdngen warnings about disconnected shapes were resolved by the
-extension step. Standard-cell placement, routing, and signoff remain pending.
+extension step. Full routing and physical signoff remain pending.
 
 The first-pass config uses Slang synthesis, 60% placement target density,
 routability-driven placement, 0.75 ns maximum transition and fanout 8. Post-CTS and
