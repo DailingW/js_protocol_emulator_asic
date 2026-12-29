@@ -1,0 +1,545 @@
+{
+  "clock_period_ns": 20,
+  "results": [
+    {
+      "architecture": "sram",
+      "mapping": "area",
+      "stdcell_area_um2": 14992.1226,
+      "sram_area_um2": 100978.266,
+      "configuration_bits": 8192,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 13.419,
+            "required_period_ns": 6.581
+          },
+          "state": {
+            "slack_ns": 14.884,
+            "required_period_ns": 5.116
+          },
+          "action": {
+            "slack_ns": 14.247,
+            "required_period_ns": 5.753
+          },
+          "misc": {
+            "slack_ns": 13.419,
+            "required_period_ns": 6.581
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 9.422,
+            "required_period_ns": 10.578
+          },
+          "state": {
+            "slack_ns": 11.623,
+            "required_period_ns": 8.377
+          },
+          "action": {
+            "slack_ns": 10.698,
+            "required_period_ns": 9.302
+          },
+          "misc": {
+            "slack_ns": 9.422,
+            "required_period_ns": 10.578
+          }
+        }
+      }
+    },
+    {
+      "architecture": "sram",
+      "mapping": "buffered",
+      "stdcell_area_um2": 15311.457,
+      "sram_area_um2": 100978.266,
+      "configuration_bits": 8192,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 14.024,
+            "required_period_ns": 5.976
+          },
+          "state": {
+            "slack_ns": 14.61,
+            "required_period_ns": 5.39
+          },
+          "action": {
+            "slack_ns": 14.499,
+            "required_period_ns": 5.501
+          },
+          "misc": {
+            "slack_ns": 14.024,
+            "required_period_ns": 5.976
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 10.267,
+            "required_period_ns": 9.733
+          },
+          "state": {
+            "slack_ns": 11.202,
+            "required_period_ns": 8.798
+          },
+          "action": {
+            "slack_ns": 11.04,
+            "required_period_ns": 8.96
+          },
+          "misc": {
+            "slack_ns": 10.267,
+            "required_period_ns": 9.733
+          }
+        }
+      }
+    },
+    {
+      "architecture": "on_demand",
+      "mapping": "area",
+      "stdcell_area_um2": 236411.8974,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": -20.925,
+            "required_period_ns": 40.925
+          },
+          "state": {
+            "slack_ns": -5.568,
+            "required_period_ns": 25.568
+          },
+          "action": {
+            "slack_ns": -19.76,
+            "required_period_ns": 39.76
+          },
+          "misc": {
+            "slack_ns": -20.925,
+            "required_period_ns": 40.925
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": -42.602,
+            "required_period_ns": 62.602
+          },
+          "state": {
+            "slack_ns": -18.88,
+            "required_period_ns": 38.88
+          },
+          "action": {
+            "slack_ns": -40.82,
+            "required_period_ns": 60.82
+          },
+          "misc": {
+            "slack_ns": -42.602,
+            "required_period_ns": 62.602
+          }
+        }
+      }
+    },
+    {
+      "architecture": "on_demand",
+      "mapping": "buffered",
+      "stdcell_area_um2": 244177.5294,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 11.842,
+            "required_period_ns": 8.158
+          },
+          "state": {
+            "slack_ns": 14.658,
+            "required_period_ns": 5.342
+          },
+          "action": {
+            "slack_ns": 11.842,
+            "required_period_ns": 8.158
+          },
+          "misc": {
+            "slack_ns": 12.248,
+            "required_period_ns": 7.752
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 7.251,
+            "required_period_ns": 12.749
+          },
+          "state": {
+            "slack_ns": 11.66,
+            "required_period_ns": 8.34
+          },
+          "action": {
+            "slack_ns": 7.251,
+            "required_period_ns": 12.749
+          },
+          "misc": {
+            "slack_ns": 7.877,
+            "required_period_ns": 12.123
+          }
+        }
+      }
+    },
+    {
+      "architecture": "precomputed",
+      "mapping": "area",
+      "stdcell_area_um2": 259392.1806,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": -4.081,
+            "required_period_ns": 24.081
+          },
+          "state": {
+            "slack_ns": 2.181,
+            "required_period_ns": 17.819
+          },
+          "action": {
+            "slack_ns": -3.557,
+            "required_period_ns": 23.557
+          },
+          "misc": {
+            "slack_ns": -4.081,
+            "required_period_ns": 24.081
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": -17.152,
+            "required_period_ns": 37.152
+          },
+          "state": {
+            "slack_ns": -7.324,
+            "required_period_ns": 27.324
+          },
+          "action": {
+            "slack_ns": -16.319,
+            "required_period_ns": 36.319
+          },
+          "misc": {
+            "slack_ns": -17.152,
+            "required_period_ns": 37.152
+          }
+        }
+      }
+    },
+    {
+      "architecture": "precomputed",
+      "mapping": "buffered",
+      "stdcell_area_um2": 270198.747,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 14.053,
+            "required_period_ns": 5.947
+          },
+          "state": {
+            "slack_ns": 15.653,
+            "required_period_ns": 4.347
+          },
+          "action": {
+            "slack_ns": 14.053,
+            "required_period_ns": 5.947
+          },
+          "misc": {
+            "slack_ns": 14.162,
+            "required_period_ns": 5.838
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 10.642,
+            "required_period_ns": 9.358
+          },
+          "state": {
+            "slack_ns": 13.283,
+            "required_period_ns": 6.717
+          },
+          "action": {
+            "slack_ns": 10.642,
+            "required_period_ns": 9.358
+          },
+          "misc": {
+            "slack_ns": 10.787,
+            "required_period_ns": 9.213
+          }
+        }
+      }
+    },
+    {
+      "architecture": "precomputed_parallel_actions",
+      "mapping": "area",
+      "stdcell_area_um2": 259970.0292,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": -4.808,
+            "required_period_ns": 24.808
+          },
+          "state": {
+            "slack_ns": 0.994,
+            "required_period_ns": 19.006
+          },
+          "action": {
+            "slack_ns": -4.332,
+            "required_period_ns": 24.332
+          },
+          "misc": {
+            "slack_ns": -4.808,
+            "required_period_ns": 24.808
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": -18.511,
+            "required_period_ns": 38.511
+          },
+          "state": {
+            "slack_ns": -9.521,
+            "required_period_ns": 29.521
+          },
+          "action": {
+            "slack_ns": -17.789,
+            "required_period_ns": 37.789
+          },
+          "misc": {
+            "slack_ns": -18.511,
+            "required_period_ns": 38.511
+          }
+        }
+      }
+    },
+    {
+      "architecture": "precomputed_parallel_actions",
+      "mapping": "buffered",
+      "stdcell_area_um2": 270500.8068,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 13.3,
+            "required_period_ns": 6.7
+          },
+          "state": {
+            "slack_ns": 16.097,
+            "required_period_ns": 3.903
+          },
+          "action": {
+            "slack_ns": 13.3,
+            "required_period_ns": 6.7
+          },
+          "misc": {
+            "slack_ns": 13.407,
+            "required_period_ns": 6.593
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 9.533,
+            "required_period_ns": 10.467
+          },
+          "state": {
+            "slack_ns": 13.938,
+            "required_period_ns": 6.062
+          },
+          "action": {
+            "slack_ns": 9.533,
+            "required_period_ns": 10.467
+          },
+          "misc": {
+            "slack_ns": 9.669,
+            "required_period_ns": 10.331
+          }
+        }
+      }
+    },
+    {
+      "architecture": "latch_on_demand",
+      "mapping": "area",
+      "stdcell_area_um2": 140486.6484,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": -12.722,
+            "required_period_ns": 32.722
+          },
+          "state": {
+            "slack_ns": -5.728,
+            "required_period_ns": 25.728
+          },
+          "action": {
+            "slack_ns": -11.976,
+            "required_period_ns": 31.976
+          },
+          "misc": {
+            "slack_ns": -12.722,
+            "required_period_ns": 32.722
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": -30.279,
+            "required_period_ns": 50.279
+          },
+          "state": {
+            "slack_ns": -19.21,
+            "required_period_ns": 39.21
+          },
+          "action": {
+            "slack_ns": -29.073,
+            "required_period_ns": 49.073
+          },
+          "misc": {
+            "slack_ns": -30.279,
+            "required_period_ns": 50.279
+          }
+        }
+      }
+    },
+    {
+      "architecture": "latch_on_demand",
+      "mapping": "buffered",
+      "stdcell_area_um2": 143883.2052,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 11.899,
+            "required_period_ns": 8.101
+          },
+          "state": {
+            "slack_ns": 14.223,
+            "required_period_ns": 5.777
+          },
+          "action": {
+            "slack_ns": 11.899,
+            "required_period_ns": 8.101
+          },
+          "misc": {
+            "slack_ns": 12.077,
+            "required_period_ns": 7.923
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 7.323,
+            "required_period_ns": 12.677
+          },
+          "state": {
+            "slack_ns": 10.953,
+            "required_period_ns": 9.047
+          },
+          "action": {
+            "slack_ns": 7.323,
+            "required_period_ns": 12.677
+          },
+          "misc": {
+            "slack_ns": 7.594,
+            "required_period_ns": 12.406
+          }
+        }
+      }
+    },
+    {
+      "architecture": "latch_precomputed",
+      "mapping": "area",
+      "stdcell_area_um2": 165938.3334,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": -6.336,
+            "required_period_ns": 26.336
+          },
+          "state": {
+            "slack_ns": 2.229,
+            "required_period_ns": 17.771
+          },
+          "action": {
+            "slack_ns": -5.485,
+            "required_period_ns": 25.485
+          },
+          "misc": {
+            "slack_ns": -6.336,
+            "required_period_ns": 26.336
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": -20.529,
+            "required_period_ns": 40.529
+          },
+          "state": {
+            "slack_ns": -7.294,
+            "required_period_ns": 27.294
+          },
+          "action": {
+            "slack_ns": -19.251,
+            "required_period_ns": 39.251
+          },
+          "misc": {
+            "slack_ns": -20.529,
+            "required_period_ns": 40.529
+          }
+        }
+      }
+    },
+    {
+      "architecture": "latch_precomputed",
+      "mapping": "buffered",
+      "stdcell_area_um2": 172121.8086,
+      "sram_area_um2": 0,
+      "configuration_bits": 2624,
+      "corners": {
+        "typical": {
+          "overall": {
+            "slack_ns": 14.072,
+            "required_period_ns": 5.928
+          },
+          "state": {
+            "slack_ns": 15.693,
+            "required_period_ns": 4.307
+          },
+          "action": {
+            "slack_ns": 14.196,
+            "required_period_ns": 5.804
+          },
+          "misc": {
+            "slack_ns": 14.072,
+            "required_period_ns": 5.928
+          }
+        },
+        "slow": {
+          "overall": {
+            "slack_ns": 10.694,
+            "required_period_ns": 9.306
+          },
+          "state": {
+            "slack_ns": 13.332,
+            "required_period_ns": 6.668
+          },
+          "action": {
+            "slack_ns": 10.913,
+            "required_period_ns": 9.087
+          },
+          "misc": {
+            "slack_ns": 10.694,
+            "required_period_ns": 9.306
+          }
+        }
+      }
+    }
+  ]
+}

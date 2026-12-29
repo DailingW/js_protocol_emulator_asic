@@ -1,0 +1,447 @@
+{
+  "name": "usb_low_speed_rx",
+  "description": "Fixed-rate low-speed USB digital line-state capture",
+  "pins": {
+    "D+": 0,
+    "D-": 1
+  },
+  "core_clock_hz": 50000000,
+  "trigger_pin": null,
+  "host_setup_frames": [
+    [
+      136,
+      8
+    ],
+    [
+      137,
+      0
+    ],
+    [
+      138,
+      0
+    ],
+    [
+      139,
+      1
+    ],
+    [
+      149,
+      96
+    ],
+    [
+      150,
+      0
+    ],
+    [
+      151,
+      32
+    ],
+    [
+      152,
+      0
+    ],
+    [
+      157,
+      16
+    ],
+    [
+      158,
+      0
+    ],
+    [
+      192,
+      2
+    ],
+    [
+      193,
+      0
+    ],
+    [
+      194,
+      0
+    ],
+    [
+      195,
+      0
+    ],
+    [
+      205,
+      0
+    ],
+    [
+      206,
+      0
+    ],
+    [
+      207,
+      0
+    ],
+    [
+      208,
+      0
+    ],
+    [
+      209,
+      0
+    ],
+    [
+      210,
+      0
+    ],
+    [
+      221,
+      0
+    ],
+    [
+      224,
+      0
+    ],
+    [
+      225,
+      56,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      16,
+      0,
+      168,
+      2,
+      0,
+      16,
+      66
+    ],
+    [
+      224,
+      1
+    ],
+    [
+      225,
+      0,
+      0,
+      144,
+      16,
+      0,
+      0,
+      4,
+      0,
+      64,
+      32,
+      32,
+      170,
+      230,
+      158,
+      49,
+      198
+    ],
+    [
+      224,
+      2
+    ],
+    [
+      225,
+      0,
+      0,
+      16,
+      0,
+      0,
+      8,
+      0,
+      0,
+      132,
+      32,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      224,
+      64
+    ],
+    [
+      225,
+      3,
+      4,
+      128,
+      1,
+      2,
+      192,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      130,
+      0
+    ]
+  ],
+  "initial_payload_frame": null,
+  "run_frame": [
+    128,
+    3
+  ],
+  "remaining_payload_bytes": [],
+  "payload_hex": "",
+  "expected": {
+    "data": [
+      255
+    ],
+    "crc": 65280,
+    "raw_bits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "symbols": [
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      0,
+      0,
+      2
+    ],
+    "bit_cycles": 33,
+    "capture_symbols": 48
+  },
+  "states_128b": {
+    "rx": [
+      {
+        "address": 0,
+        "name": "idle",
+        "word": "42100002a80010000000000000000038"
+      },
+      {
+        "address": 1,
+        "name": "receive",
+        "word": "c6319ee6aa2020400004000010900000"
+      },
+      {
+        "address": 2,
+        "name": "done",
+        "word": "00000000000020840000080000100000"
+      }
+    ],
+    "tx": [
+      {
+        "address": 0,
+        "name": "discard",
+        "word": "00000000000000000100c00201800403"
+      }
+    ]
+  },
+  "counts": {
+    "rx": {
+      "states": 3,
+      "predicates": 4,
+      "actions": 5,
+      "predicate_values": [
+        "0000:00",
+        "2108:aa",
+        "6318:aa",
+        "67b9:88"
+      ],
+      "action_values": [
+        "000000",
+        "000010",
+        "000021",
+        "000038",
+        "100000"
+      ],
+      "shared_actions_64b": 4,
+      "decision_sources": 4
+    },
+    "tx": {
+      "states": 1,
+      "predicates": 1,
+      "actions": 1,
+      "predicate_values": [
+        "0000:00"
+      ],
+      "action_values": [
+        "000403"
+      ],
+      "shared_actions_64b": 1,
+      "decision_sources": 0
+    }
+  },
+  "notes": "Capture a known-length packet, decode NRZI, stuffing and CRC at host. No clock recovery or automatic packet length/EOP recognition. TX FSM discards host dummy bits, OE disabled.",
+  "proposed_32b_format_not_for_current_chip": {
+    "rx": {
+      "predicates": [
+        "000000",
+        "2108aa",
+        "6318aa",
+        "67b988"
+      ],
+      "actions": [
+        "000000",
+        "000010",
+        "000021",
+        "000038",
+        "100000"
+      ],
+      "words": [
+        "00800301",
+        "01044432",
+        "01108400"
+      ]
+    },
+    "tx": {
+      "predicates": [
+        "000000"
+      ],
+      "actions": [
+        "000403"
+      ],
+      "words": [
+        "00000000"
+      ]
+    }
+  },
+  "proposed_64b_hybrid_not_for_current_chip": {
+    "rx": {
+      "inline_action_bit_positions": [
+        0,
+        1,
+        2,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "predicates": [
+        "000000",
+        "2108aa",
+        "6318aa",
+        "67b988"
+      ],
+      "shared_actions": [
+        "0000",
+        "0002",
+        "0004",
+        "0007"
+      ],
+      "words": [
+        "0000000180000101",
+        "0800400810004232",
+        "0100040010008200"
+      ]
+    },
+    "tx": {
+      "inline_action_bit_positions": [
+        0,
+        1,
+        10,
+        11,
+        16,
+        17,
+        19,
+        20,
+        21,
+        22
+      ],
+      "predicates": [
+        "000000"
+      ],
+      "shared_actions": [
+        "0000"
+      ],
+      "words": [
+        "000e003800e00000"
+      ]
+    }
+  }
+}

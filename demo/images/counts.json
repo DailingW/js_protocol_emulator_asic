@@ -1,0 +1,312 @@
+{
+  "per_demo": {
+    "uart": {
+      "rx": {
+        "states": 6,
+        "predicates": 7,
+        "actions": 7,
+        "shared_actions_64b": 5,
+        "decision_sources": 5
+      },
+      "tx": {
+        "states": 5,
+        "predicates": 5,
+        "actions": 8,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "spi_master": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 6,
+        "predicates": 6,
+        "actions": 10,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "spi_master_mode1": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 6,
+        "predicates": 6,
+        "actions": 10,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "spi_master_mode2": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 6,
+        "predicates": 6,
+        "actions": 10,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "spi_master_mode3": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 6,
+        "predicates": 6,
+        "actions": 10,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "spi_slave": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 4,
+        "shared_actions_64b": 2,
+        "decision_sources": 4
+      }
+    },
+    "spi_slave_mode1": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 4,
+        "shared_actions_64b": 2,
+        "decision_sources": 4
+      }
+    },
+    "spi_slave_mode2": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 4,
+        "shared_actions_64b": 2,
+        "decision_sources": 4
+      }
+    },
+    "spi_slave_mode3": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 4,
+        "shared_actions_64b": 2,
+        "decision_sources": 4
+      }
+    },
+    "i2c_write": {
+      "tx": {
+        "states": 14,
+        "predicates": 10,
+        "actions": 20,
+        "shared_actions_64b": 7,
+        "decision_sources": 7
+      }
+    },
+    "i2c_read": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 20,
+        "predicates": 10,
+        "actions": 22,
+        "shared_actions_64b": 9,
+        "decision_sources": 7
+      }
+    },
+    "i2c_combined": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 25,
+        "predicates": 12,
+        "actions": 24,
+        "shared_actions_64b": 10,
+        "decision_sources": 9
+      }
+    },
+    "i2c_target": {
+      "rx": {
+        "states": 8,
+        "predicates": 7,
+        "actions": 7,
+        "shared_actions_64b": 5,
+        "decision_sources": 7
+      },
+      "tx": {
+        "states": 4,
+        "predicates": 5,
+        "actions": 4,
+        "shared_actions_64b": 3,
+        "decision_sources": 4
+      }
+    },
+    "jtag": {
+      "rx": {
+        "states": 2,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 3
+      },
+      "tx": {
+        "states": 6,
+        "predicates": 6,
+        "actions": 10,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "jtag_target": {
+      "rx": {
+        "states": 16,
+        "predicates": 3,
+        "actions": 2,
+        "shared_actions_64b": 1,
+        "decision_sources": 3
+      },
+      "tx": {
+        "states": 16,
+        "predicates": 3,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 4
+      }
+    },
+    "can_wire": {
+      "rx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 5,
+        "shared_actions_64b": 4,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 13,
+        "predicates": 12,
+        "actions": 11,
+        "shared_actions_64b": 9,
+        "decision_sources": 9
+      }
+    },
+    "usb_low_speed_wire": {
+      "tx": {
+        "states": 4,
+        "predicates": 5,
+        "actions": 5,
+        "shared_actions_64b": 5,
+        "decision_sources": 4
+      }
+    },
+    "usb_low_speed_rx": {
+      "rx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 5,
+        "shared_actions_64b": 4,
+        "decision_sources": 4
+      },
+      "tx": {
+        "states": 1,
+        "predicates": 1,
+        "actions": 1,
+        "shared_actions_64b": 1,
+        "decision_sources": 0
+      }
+    },
+    "ethernet_mii_tx": {
+      "tx": {
+        "states": 4,
+        "predicates": 4,
+        "actions": 6,
+        "shared_actions_64b": 3,
+        "decision_sources": 4
+      }
+    },
+    "ethernet_mii_rx": {
+      "rx": {
+        "states": 3,
+        "predicates": 4,
+        "actions": 3,
+        "shared_actions_64b": 1,
+        "decision_sources": 3
+      },
+      "tx": {
+        "states": 1,
+        "predicates": 1,
+        "actions": 1,
+        "shared_actions_64b": 1,
+        "decision_sources": 0
+      }
+    }
+  },
+  "maxima_per_engine": {
+    "states": 25,
+    "predicates": 12,
+    "actions": 24,
+    "shared_actions_64b": 10,
+    "decision_sources": 9
+  },
+  "compact_32b_roundtrip": "PASS for every initialized state word",
+  "hybrid_64b_roundtrip": "PASS for every initialized state word"
+}

@@ -1,0 +1,89 @@
+{
+  "current_decoder_um2": 4161.8556,
+  "candidates": [
+    {
+      "format": "compact",
+      "predicates": 8,
+      "actions": 8,
+      "precomputed_predicates": false,
+      "decoder_um2": 35924.0616
+    },
+    {
+      "format": "compact",
+      "predicates": 8,
+      "actions": 8,
+      "precomputed_predicates": true,
+      "decoder_um2": 39738.4596
+    },
+    {
+      "format": "compact",
+      "predicates": 12,
+      "actions": 24,
+      "precomputed_predicates": false,
+      "decoder_um2": 74531.5074
+    },
+    {
+      "format": "compact",
+      "predicates": 12,
+      "actions": 24,
+      "precomputed_predicates": true,
+      "decoder_um2": 81970.3206
+    },
+    {
+      "format": "compact",
+      "predicates": 16,
+      "actions": 32,
+      "precomputed_predicates": false,
+      "decoder_um2": 97623.5274
+    },
+    {
+      "format": "compact",
+      "predicates": 16,
+      "actions": 32,
+      "precomputed_predicates": true,
+      "decoder_um2": 108183.7512
+    },
+    {
+      "format": "hybrid",
+      "predicates": 8,
+      "actions": 8,
+      "precomputed_predicates": false,
+      "decoder_um2": 29332.6866
+    },
+    {
+      "format": "hybrid",
+      "predicates": 8,
+      "actions": 8,
+      "precomputed_predicates": true,
+      "decoder_um2": 33192.1422
+    },
+    {
+      "format": "hybrid",
+      "predicates": 12,
+      "actions": 10,
+      "precomputed_predicates": false,
+      "decoder_um2": 40371.7986
+    },
+    {
+      "format": "hybrid",
+      "predicates": 12,
+      "actions": 10,
+      "precomputed_predicates": true,
+      "decoder_um2": 47262.474
+    },
+    {
+      "format": "hybrid",
+      "predicates": 16,
+      "actions": 16,
+      "precomputed_predicates": false,
+      "decoder_um2": 54801.6462
+    },
+    {
+      "format": "hybrid",
+      "predicates": 16,
+      "actions": 16,
+      "precomputed_predicates": true,
+      "decoder_um2": 64741.9122
+    }
+  ]
+}
