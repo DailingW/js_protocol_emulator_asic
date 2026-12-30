@@ -5,7 +5,8 @@
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
-SRC_DIR = $(PWD)/../src
+TEST_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+SRC_DIR := $(TEST_DIR)/../src
 PROJECT_SOURCES = tt_um_protocolemu_dailingw.sv pkg/fsm_ctrl_pkg.sv pkg/fsm_misc_pkg.sv \
                   csr_controller.sv spi_peripheral.sv util/async_fifo.sv \
                   memory/latch_mem_32.sv memory/fsm_mem.sv \
@@ -27,10 +28,13 @@ COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DSIM
 VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v
+# CMOS5L standard-cell models instantiate UDPs for flip-flops, latches and muxes.
+VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v
 VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v
 
 # this gets copied in by the GDS action workflow
-VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+GATE_NETLIST ?= $(TEST_DIR)/gate_level_netlist.v
+VERILOG_SOURCES += $(GATE_NETLIST)
 
 endif
 
@@ -38,7 +42,7 @@ endif
 COMPILE_ARGS 		+= -I$(SRC_DIR)
 
 # Include the testbench sources:
-VERILOG_SOURCES += $(PWD)/tb.v
+VERILOG_SOURCES += $(TEST_DIR)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:

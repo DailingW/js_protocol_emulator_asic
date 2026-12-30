@@ -34,6 +34,12 @@ Then run:
 make -B GATES=yes
 ```
 
+Set `PDK_ROOT` to the directory containing `ihp-sg13cmos5l` for local gate-level
+simulation. The Makefile loads both the CMOS5L standard-cell models and their
+UDP definitions, along with the I/O models. The GDS action copies the netlist
+to `test/gate_level_netlist.v` and expects cocotb's `test/results.xml` after the
+test completes. To test another netlist locally, set `GATE_NETLIST` to its path.
+
 If you wish to save the waveform in VCD format instead of FST format, edit tb.v to use `$dumpfile("tb.vcd");` and then run:
 
 ```sh
