@@ -31,7 +31,7 @@ These are pre-placement estimates with no extracted interconnect, actual clock t
 
 ## Reproduce
 
-From the project directory, with Yosys/Slang and OpenSTA available:
+This historical comparison uses the revision 1 SRAM implementation. Run from commit `fb8bdc8`, with Yosys/Slang and OpenSTA available:
 
 ```sh
 python3 demo/timing/measure.py ../pdk/IHP-Open-PDK --sta sta --reports /tmp/protocol-timing-reports

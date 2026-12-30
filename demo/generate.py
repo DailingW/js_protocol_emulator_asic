@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from compression import encode, encode_hybrid, INLINE
+from compression import encode, encode_hybrid, encode_independent, INLINE
 from programs import demos
 
 
@@ -11,6 +11,7 @@ def image_for(demo):
     states = {}
     candidate = {}
     hybrid = {}
+    memories = {}
     counts = demo.counts()
     for name, program in [('rx', demo.rx), ('tx', demo.tx)]:
         if program is None:
@@ -19,6 +20,10 @@ def image_for(demo):
                         for i, (state, word) in enumerate(zip(program.states, program.words()))]
         compact = encode(program)
         split = encode_hybrid(program, name)
+        independent = encode_independent(program)
+        memories[name] = {"predicates_23b": [f"{word:06x}" for word in independent.predicates],
+                          "actions_23b": [f"{word:06x}" for word in independent.actions],
+                          "states_36b": [f"{word:09x}" for word in independent.words]}
         counts[name]["shared_actions_64b"] = len(split.shared_actions)
         counts[name]["decision_sources"] = len({src for state in program.states for pred,_,_ in state.branches
             if pred.truth not in (0,255) for src in pred.selectors})
@@ -32,7 +37,7 @@ def image_for(demo):
             "words": [f"{w:08x}" for w in compact.words],
         }
     return {
-        "name": demo.name, "description": demo.description, "pins": demo.pins,
+        "name": demo.name, "abi": "fsm_rev2", "description": demo.description, "pins": demo.pins,
         "core_clock_hz": 50_000_000, "trigger_pin": demo.trigger,
         "host_setup_frames": demo.frames(),
         "initial_payload_frame": [255, *demo.payload[:8]] if demo.payload else None,
@@ -40,6 +45,7 @@ def image_for(demo):
         "remaining_payload_bytes": list(demo.payload[8:]),
         "payload_hex": demo.payload.hex(), "expected": demo.expected,
         "states_128b": states, "counts": counts, "notes": demo.notes,
+        "memory_banks": memories,
         "proposed_32b_format_not_for_current_chip": candidate,
         "proposed_64b_hybrid_not_for_current_chip": hybrid,
     }
@@ -59,10 +65,11 @@ def main():
     rows = [(name, direction, info) for name, demo in report.items() for direction, info in demo.items()]
     maxima = {k: max(v[k] for _, _, v in rows) for k in ('states', 'predicates', 'actions', 'shared_actions_64b', 'decision_sources')}
     (args.output / 'counts.json').write_text(json.dumps({'per_demo': report, 'maxima_per_engine': maxima,
+       'independent_36b_roundtrip': 'PASS for every initialized state word',
        'compact_32b_roundtrip': 'PASS for every initialized state word',
        'hybrid_64b_roundtrip': 'PASS for every initialized state word'}, indent=2) + '\n')
     print(f'{len(report)} program images; {len(rows)} RX/TX programs; maxima {maxima}')
-    print('All proposed 32-bit and 64-bit words round-trip exactly to current 128-bit words.')
+    print('All 36-bit, 32-bit and 64-bit words round-trip exactly to the original 128-bit words.')
 
 
 if __name__ == '__main__':

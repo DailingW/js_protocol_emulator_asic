@@ -1,5 +1,5 @@
 {
-  "rtl_revision": "e4a93b0dc86a92885836f95ef1f26ef04ef0e41f",
+  "rtl_revision": "24afa0ca9745fa93e6b1586bbb42a601663b6220",
   "simulator": "Verilator 5.051 devel",
   "test_runner": "cocotb 2.1.0.dev0+41564633",
   "tests": 25,
@@ -8,127 +8,129 @@
     {
       "test": "uart_8n1/valid_stop=True",
       "result": "PASS",
-      "simulated_ns": 234318.0
+      "simulated_ns": 307258.0
     },
     {
       "test": "uart_8n1/valid_stop=False",
       "result": "PASS",
-      "simulated_ns": 234318.0
+      "simulated_ns": 307258.00000000006
     },
     {
       "test": "spi_controller/mode=0",
       "result": "PASS",
-      "simulated_ns": 189458.0
+      "simulated_ns": 256938.0
     },
     {
       "test": "spi_controller/mode=1",
       "result": "PASS",
-      "simulated_ns": 189458.0
+      "simulated_ns": 256938.0
     },
     {
       "test": "spi_controller/mode=2",
       "result": "PASS",
-      "simulated_ns": 189458.0
+      "simulated_ns": 256938.0
     },
     {
       "test": "spi_controller/mode=3",
       "result": "PASS",
-      "simulated_ns": 189458.0
+      "simulated_ns": 256938.0
     },
     {
       "test": "spi_peripheral/mode=0",
       "result": "PASS",
-      "simulated_ns": 139538.0
+      "simulated_ns": 183238.0
     },
     {
       "test": "spi_peripheral/mode=1",
       "result": "PASS",
-      "simulated_ns": 139698.0
+      "simulated_ns": 183398.0
     },
     {
       "test": "spi_peripheral/mode=2",
       "result": "PASS",
-      "simulated_ns": 139538.0
+      "simulated_ns": 183238.0
     },
     {
       "test": "spi_peripheral/mode=3",
       "result": "PASS",
-      "simulated_ns": 139698.0
+      "simulated_ns": 183398.0
     },
     {
       "test": "i2c_controller_write_stretched",
       "result": "PASS",
-      "simulated_ns": 459302.0
+      "simulated_ns": 525482.0
     },
     {
       "test": "i2c_controller_nack",
       "result": "PASS",
-      "simulated_ns": 367422.0
+      "simulated_ns": 433602.0
     },
     {
       "test": "i2c_controller_read",
       "result": "PASS",
-      "simulated_ns": 583898.0
+      "simulated_ns": 632038.0
     },
     {
       "test": "jtag_dr_scan",
       "result": "PASS",
-      "simulated_ns": 197602.0
+      "simulated_ns": 265102.00000000047
     },
     {
       "test": "can_preencoded_frame/peer_ack=True",
       "result": "PASS",
-      "simulated_ns": 442442.0
+      "simulated_ns": 504102.0
     },
     {
       "test": "can_preencoded_frame/peer_ack=False",
       "result": "PASS",
-      "simulated_ns": 442442.0
+      "simulated_ns": 504102.0
     },
     {
       "test": "can_arbitration_lost",
       "result": "PASS",
-      "simulated_ns": 438776.0
+      "simulated_ns": 500436.0
     },
     {
       "test": "usb_preencoded_data0",
       "result": "PASS",
-      "simulated_ns": 143198.0
+      "simulated_ns": 170818.0
     },
     {
       "test": "ethernet_mii_full_frame",
       "result": "PASS",
-      "simulated_ns": 176418.0
+      "simulated_ns": 204058.0
     },
     {
       "test": "i2c_addressed_target/match=True",
       "result": "PASS",
-      "simulated_ns": 270530.0
+      "simulated_ns": 310670.0
     },
     {
       "test": "i2c_addressed_target/match=False",
       "result": "PASS",
-      "simulated_ns": 260658.0
+      "simulated_ns": 300798.0
     },
     {
       "test": "jtag_target_scan",
       "result": "PASS",
-      "simulated_ns": 536138.0
+      "simulated_ns": 335638.0
     },
     {
       "test": "usb_sampled_receive",
       "result": "PASS",
-      "simulated_ns": 147510.0
+      "simulated_ns": 181250.0
     },
     {
       "test": "ethernet_mii_receive",
       "result": "PASS",
-      "simulated_ns": 173474.0
+      "simulated_ns": 194994.0
     },
     {
       "test": "i2c_register_read_repeated_start",
       "result": "PASS",
-      "simulated_ns": 852738.0
+      "simulated_ns": 883478.0
     }
-  ]
+  ],
+  "rtl_revision_note": "Revision 2 latch-memory working tree tested before commit.",
+  "abi": "fsm_rev2"
 }

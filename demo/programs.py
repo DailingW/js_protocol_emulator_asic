@@ -1,4 +1,4 @@
-"""Executable protocol programs for the current 128-bit FSM ABI.
+"""Executable protocol programs assembled from shared LUTs and actions.
 
 A predicate is one exact 23-bit LUT descriptor. An action is one exact
 23-bit RX or TX word. The assembler deliberately canonicalizes conjunctions
@@ -7,6 +7,7 @@ shared-table encoding of these programs.
 """
 from dataclasses import dataclass, field
 import zlib
+from compression import encode_independent
 
 # Decision bus: pad levels, rising edges, falling edges, misc flags.
 BIT_LIMIT, CYCLE_LIMIT, MATCH, AUX0_LIMIT, AUX1_LIMIT, READY, FLAG0, PARTNER = range(24, 32)
@@ -184,11 +185,14 @@ class Demo:
         for addr, value in sorted(self.registers.items()):
             if addr != 0x02:
                 frames.append([0x80 | addr, value])
-        for bank, program in [(0, self.rx), (0x40, self.tx)]:
+        for direction, program in [(0, self.rx), (0x80, self.tx)]:
             if program:
-                for addr, word in enumerate(program.words()):
-                    frames.append([0xe0, bank | addr])
-                    frames.append([0xe1, *word.to_bytes(16, 'little')])
+                image = encode_independent(program)
+                for bank, words in [(0x20, image.predicates), (0x40, image.actions),
+                                    (0, image.words)]:
+                    for addr, word in enumerate(words):
+                        frames.append([0xe0, direction | bank | addr,
+                                       *word.to_bytes(5, 'little'), 1])
         frames.append([0x82, self.registers.get(0x02, 0)])
         return frames
 

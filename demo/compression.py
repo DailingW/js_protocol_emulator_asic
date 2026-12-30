@@ -9,6 +9,48 @@ from dataclasses import dataclass
 
 
 @dataclass
+class IndependentImage:
+    """Revision 2: 32 entries per table, independent 5-bit IDs and targets."""
+    predicates: list[int]
+    actions: list[int]
+    words: list[int]
+
+    def decode(self, address):
+        word = self.words[address]
+        p1, p2 = self.predicates[word & 31], self.predicates[(word >> 5) & 31]
+        a1, a2, a3 = (self.actions[(word >> shift) & 31] for shift in (10, 15, 20))
+        t1, t2 = (word >> 25) & 31, (word >> 30) & 31
+        return ((p1 >> 8) << 113 | (p2 >> 8) << 98 | (p1 & 255) << 90 |
+                (p2 & 255) << 82 | t1 << 76 | t2 << 70 | (word >> 35) << 69 |
+                a3 << 46 | a2 << 23 | a1)
+
+
+def encode_independent(program):
+    original = program.words()
+    predicates = sorted({p for w in original for p in (
+        ((w >> 113) & 0x7fff) << 8 | (w >> 90) & 255,
+        ((w >> 98) & 0x7fff) << 8 | (w >> 82) & 255)})
+    actions = sorted({(w >> (i * 23)) & 0x7fffff for w in original for i in range(3)})
+    if max(len(original), len(predicates), len(actions)) > 32:
+        raise ValueError('program exceeds a revision 2 table capacity of 32 entries')
+    packed = []
+    for w in original:
+        p1 = ((w >> 113) & 0x7fff) << 8 | (w >> 90) & 255
+        p2 = ((w >> 98) & 0x7fff) << 8 | (w >> 82) & 255
+        t1, t2 = (w >> 76) & 63, (w >> 70) & 63
+        if t1 >= 32 or t2 >= 32:
+            raise ValueError('revision 2 jump target exceeds state 31')
+        packed.append(predicates.index(p1) | predicates.index(p2) << 5 |
+                      actions.index(w & 0x7fffff) << 10 |
+                      actions.index((w >> 23) & 0x7fffff) << 15 |
+                      actions.index((w >> 46) & 0x7fffff) << 20 |
+                      t1 << 25 | t2 << 30 | ((w >> 69) & 1) << 35)
+    image = IndependentImage(predicates, actions, packed)
+    assert [image.decode(i) for i in range(len(packed))] == original
+    return image
+
+
+@dataclass
 class CompactImage:
     predicates: list[int]  # {three 5-bit input selectors, 8-bit truth table}
     actions: list[int]     # exact 23-bit action words

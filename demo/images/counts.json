@@ -307,6 +307,7 @@
     "shared_actions_64b": 10,
     "decision_sources": 9
   },
+  "independent_36b_roundtrip": "PASS for every initialized state word",
   "compact_32b_roundtrip": "PASS for every initialized state word",
   "hybrid_64b_roundtrip": "PASS for every initialized state word"
 }

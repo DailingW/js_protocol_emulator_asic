@@ -62,13 +62,12 @@ class HostSPI:
         await self.write(0x06, address)
         return await self.wait_response()
 
-    async def write_state(self, select, word):
-        await self.write(0x60, select)
-        await self.write(0x61, *word.to_bytes(16, "little"))
+    async def write_word(self, select, word):
+        await self.write(0x60, select, *word.to_bytes(5, "little"), 1)
 
-    async def check_state(self, select, word):
+    async def check_word(self, select, word):
         await self.write(0x60, select)
-        for offset, expected in enumerate(word.to_bytes(16, "little")):
+        for offset, expected in enumerate(word.to_bytes(5, "little")):
             assert await self.read_core(0x61 + offset) == expected
 
 
@@ -97,9 +96,14 @@ async def reset_chip(dut, spi):
     assert int(dut.uio_oe.value) == 0
 
 
-def branch_word(pad, truth, target, action=0):
-    lut_inputs = pad | (pad << 5) | (pad << 10)
-    return (lut_inputs << 113) | (truth << 90) | (target << 76) | action
+def lut_word(pad, truth):
+    selectors = pad | (pad << 5) | (pad << 10)
+    return (selectors << 8) | truth
+
+
+def state_word(lut1=0, lut2=0, a1=0, a2=0, a3=0, target1=0, target2=0, advance=0):
+    return (lut1 | (lut2 << 5) | (a1 << 10) | (a2 << 15) | (a3 << 20) |
+            (target1 << 25) | (target2 << 30) | (advance << 35))
 
 
 @cocotb.test()
@@ -122,18 +126,28 @@ async def test_configuration_and_full_duplex(dut):
     assert await spi.read_core(0x43) == 0
     assert await spi.read_local(0x07) == 0
 
-    # Independent SRAMs and the byte window across the two 64-bit macros.
-    await spi.write_state(0x05, 0xFEDCBA98765432100123456789ABCDEF)
-    await spi.write_state(0x7F, 0x13579BDF02468ACE8899AABBCCDDEEFF)
-    await spi.check_state(0x05, 0xFEDCBA98765432100123456789ABCDEF)
-    await spi.check_state(0x7F, 0x13579BDF02468ACE8899AABBCCDDEEFF)
+    # Independent banks in each engine, including the last row and padding.
+    for direction in (0x00, 0x80):
+        for bank in (0x00, 0x20, 0x40):
+            word = 0xFEDCBA9876 ^ (direction << 8) ^ (bank << 12)
+            await spi.write_word(direction | bank | 31, word)
+    for direction in (0x00, 0x80):
+        for bank in (0x00, 0x20, 0x40):
+            word = 0xFEDCBA9876 ^ (direction << 8) ^ (bank << 12)
+            width = 36 if bank == 0 else 23
+            await spi.check_word(direction | bank | 31, word & ((1 << width) - 1))
 
     # RX captures pad 0 once on each high pulse of pad 2, then waits for low.
     # TX launches one MOSI payload bit on pad 1 as soon as it has a group.
-    await spi.write_state(0x00, branch_word(2, 0x80, 1, action=1))
-    await spi.write_state(0x01, branch_word(2, 0x01, 0) | (1 << (46 + 20)))
+    await spi.write_word(0x21, lut_word(2, 0x80))
+    await spi.write_word(0x22, lut_word(2, 0x01))
+    await spi.write_word(0x41, 1)  # RX capture
+    await spi.write_word(0x42, 1 << 20)  # RX host event
+    await spi.write_word(0x00, state_word(lut1=1, a1=1, target1=1))
+    await spi.write_word(0x01, state_word(lut1=2, a3=2))
     tx_action = (1 << 18) | (1 << 10) | 3  # host event, DATA_TX, advance, load
-    await spi.write_state(0x40, tx_action << 46)
+    await spi.write_word(0xC1, tx_action)
+    await spi.write_word(0x80, state_word(a3=1))
     await spi.write(0x40, 1)  # TX lane 0 -> pad 1
     await spi.write(0x02, 0x02)
     await spi.write(0x00, 0x03)
@@ -160,16 +174,57 @@ async def test_configuration_and_full_duplex(dut):
     assert await spi.read_local(0x05) == 0
     assert (await spi.read_local(0x03)) & 0xE0 == 0
 
-    # Protect the running FSM's state SRAM and static CSRs.
+    # Protect the running FSM's configuration banks and static CSRs.
     await spi.write(0x40, 2)
     assert await spi.read_core(0x40) == 1
-    await spi.write(0x60, 0x00)
-    await spi.write(0x61, 0xFF)
+    await spi.write_word(0x00, 0xFFFFFFFFF)
     assert await spi.read_core(0x61) == 0
     assert await spi.read_core(0x72) == 0x0E
     await spi.write(0x00, 0)
-    await spi.check_state(0x00, branch_word(2, 0x80, 1, action=1))
+    await spi.check_word(0x00, state_word(lut1=1, a1=1, target1=1))
     assert int(dut.uo_out.value) & 0x06 == 0
+
+
+@cocotb.test()
+async def test_latch_commit_queue(dut):
+    clock = CoreClock(dut)
+    cocotb.start_soon(clock.run())
+    spi = HostSPI(dut)
+    await reset_chip(dut, spi)
+
+    # Queue two whole selector/data/commit bursts with the core stopped.
+    # The FIFO has to preserve the second selector/data until the first
+    # latch's write strobe and hold interval have finished.
+    clock.enabled = False
+    await Timer(50, unit="ns")
+    await spi.write_word(0x1F, 0x123456789)
+    await spi.write_word(0xC3, 0xFEDCBA9876)
+    assert await spi.read_local(0x71) == 2
+    clock.enabled = True
+    await spi.check_word(0x1F, 0x123456789)
+    await spi.check_word(0xC3, 0xFEDCBA9876 & 0x7FFFFF)
+    assert await spi.read_core(0x72) == 0
+    assert not (await spi.read_local(0x03)) & 0x80
+
+    # The shorter banks can also be written with exactly three data bytes.
+    await spi.write(0x60, 0x21)
+    await spi.write(0x61, 0xCD, 0xAB, 0x52)
+    await spi.write(0x66, 1)
+    await spi.check_word(0x21, 0x52ABCD)
+
+    # Incomplete and repeated commits must not change an existing row.
+    await spi.write(0x66, 1)
+    await spi.write(0x60, 0x1F)
+    await spi.write(0x61, 0xFF)
+    await spi.write(0x66, 1)
+    await spi.check_word(0x1F, 0x123456789)
+    assert await spi.read_core(0x72) == 0x08
+
+    await reset_chip(dut, spi)
+    await spi.check_word(0x1F, 0)
+    await spi.check_word(0xC3, 0)
+    await spi.check_word(0x21, 0)
+    assert await spi.read_core(0x72) == 0
 
 
 @cocotb.test()

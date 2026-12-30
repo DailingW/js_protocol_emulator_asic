@@ -14,9 +14,9 @@ misc_test: $(BUILD_DIR)/Vmisc_test
 $(BUILD_DIR)/Vmisc_test: $(SOURCES) $(TEST_DIR)/misc_test.mk
 	mkdir -p $(BUILD_DIR)
 	$(VERILATOR) --binary --timing --top-module misc_test --Mdir $(BUILD_DIR) \
-	    -Wall -Wno-EOFNEWLINE $(SOURCES)
+    -Wall -Wno-EOFNEWLINE -Wno-UNUSEDPARAM $(SOURCES)
 
-# fsm_misc_pkg currently lacks its final newline; suppress that existing warning.
+# Package parameters for the configuration memories are unused by standalone misc.
 lint:
-	$(VERILATOR) --lint-only --top-module misc -Wall -Wno-EOFNEWLINE $(filter-out $(TEST_DIR)/misc_test.sv,$(SOURCES))
-	$(VERILATOR) --lint-only --top-module misc -GCYCLE_CNT_W=24 -Wall -Wno-EOFNEWLINE $(filter-out $(TEST_DIR)/misc_test.sv,$(SOURCES))
+	$(VERILATOR) --lint-only --top-module misc -Wall -Wno-EOFNEWLINE -Wno-UNUSEDPARAM $(filter-out $(TEST_DIR)/misc_test.sv,$(SOURCES))
+	$(VERILATOR) --lint-only --top-module misc -GCYCLE_CNT_W=24 -Wall -Wno-EOFNEWLINE -Wno-UNUSEDPARAM $(filter-out $(TEST_DIR)/misc_test.sv,$(SOURCES))

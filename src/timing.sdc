@@ -48,7 +48,7 @@ set_output_delay -clock $core_clock -max $core_io_delay $core_outputs
 set_output_delay -clock $core_clock -min -1.0 $core_outputs
 
 # Drive strength, output load, and electrical constraints match LibreLane's
-# base SDC. The PDK's per-pin limits also apply to the SRAM interfaces.
+# base SDC.
 set inputs [get_ports {ui_in[0] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6] ui_in[7] uio_in[*] rst_n ena}]
 set clock_inputs [get_ports {clk ui_in[1]}]
 if {![info exists ::env(SYNTH_CLK_DRIVING_CELL)]} {

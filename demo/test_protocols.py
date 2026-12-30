@@ -1,4 +1,4 @@
-"""End-to-end protocol demos: real ASIC host SPI, SRAM, FSM and pad ports.
+"""End-to-end protocol demos: real ASIC host SPI, latch memory, FSM and pad ports.
 
 The peer models observe/drive only chip pins. No internal state is injected.
 """

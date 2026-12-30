@@ -1,5 +1,5 @@
 /*
- * 128-bit programmable RX/TX state format
+ * 36-bit programmable RX/TX state format
  * --------------------------------------
  * Decision inputs:
  *    7:0  synchronized pad levels
@@ -9,14 +9,14 @@
  *
  * LUT indexing:
  *   truth[{input2, input1, input0}]
- *   input0 is selected by lutN_addr[0].
+ *   input0 is selected by bits 12:8 of the LUT definition.
  *
  * Branch priority and next state:
  *   A1: LUT1 true                 -> jump_target1
  *   A2: LUT1 false, LUT2 true     -> jump_target2
  *   A3: both false               -> hold, or increment if default_advance
  *
- * action[0] = A1, action[1] = A2, action[2] = A3.
+ * action_sel 0 = A1, 1 = A2, 2 = A3, 3 = no action.
  * Select one branch to obtain its 23-bit RX or TX action.
  * Actions execute on every enabled system-clock edge, including self-loops.
  * Toggles, events, and transfer requests therefore need event qualification.
@@ -80,23 +80,25 @@
  *
  * Reserved action bits must be written zero and ignored by the RTL.
  *
- * Packed state layout:
- *   127:113 lut1_addr       112:98 lut2_addr
- *    97:90  lut1_truth       89:82 lut2_truth
- *    81:76  jump_target1     75:70 jump_target2
- *       69  default_advance  68:0 action
- *
- * This package defines an interface; it does not implement the datapath,
- * handshakes, synchronizers, or synchronous state-memory fetch timing.
+ * Packed state layout (32 states, 32 LUTs, 32 actions per engine):
+ *   35 default_advance       34:30 jump_target2     29:25 jump_target1
+ *   24:20 default action ID  19:15 action2 ID       14:10 action1 ID
+ *    9:5  LUT2 ID             4:0  LUT1 ID
+ * LUT definitions are 23 bits: [22:8] input selectors, [7:0] truth table.
+ * Action definitions are the original 23-bit RX/TX action words.
  */
 
 package fsm_ctrl_pkg;
 
-// 128b state word supporting 64 FSM states
+// 36b state word supporting 32 FSM states
 localparam int unsigned COND_SEL_W       = 5;
 localparam int unsigned ACTION_W         = 23;
 localparam int unsigned BRANCH_COUNT     = 3;
-localparam int unsigned STATE_W         = 6;
+localparam int unsigned STATE_W         = 5;
+localparam int unsigned LUT_CFG_W       = 3 * COND_SEL_W + 8;
+localparam logic [1:0] MEM_STATE_BANK    = 2'd0;
+localparam logic [1:0] MEM_LUT_BANK      = 2'd1;
+localparam logic [1:0] MEM_ACTION_BANK   = 2'd2;
 typedef logic [STATE_W-1:0] state_t;
 
 // [RX/TX] Cycle counter controls
@@ -184,19 +186,21 @@ typedef struct packed {
     logic        load;         // 0: load payload if available
 } tx_action_t;
 
-// Shared physical word; RX and TX interpret its action field differently.
+// Shared state word. Action entries retain the RX/TX-specific formats.
 typedef struct packed {
-    logic [2:0][COND_SEL_W-1:0] lut1_addr;
-    logic [2:0][COND_SEL_W-1:0] lut2_addr;
-    logic [7:0]                 lut1_truth;
-    logic [7:0]                 lut2_truth;
-    state_t                     jump_target1;
-    state_t                     jump_target2;
-    logic                       default_advance;
-    logic [BRANCH_COUNT-1:0][ACTION_W-1:0] action;
+    logic       default_advance;
+    state_t     jump_target2;
+    state_t     jump_target1;
+    logic [4:0] action3_idx;
+    logic [4:0] action2_idx;
+    logic [4:0] action1_idx;
+    logic [4:0] lut2_idx;
+    logic [4:0] lut1_idx;
 } cfg_word;
 
-typedef cfg_word cfg_word_t;  // Preserve the original name and a _t alias.
+typedef cfg_word cfg_word_t;
+localparam int unsigned MEM_WORD_W = $bits(cfg_word_t);
+typedef logic [LUT_CFG_W-1:0] lut_cfg_t;
 
 // One independently programmable RX pattern (70 bits).
 typedef struct packed {

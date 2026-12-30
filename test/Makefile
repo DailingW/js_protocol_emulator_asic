@@ -8,7 +8,7 @@ TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = tt_um_protocolemu_dailingw.sv pkg/fsm_ctrl_pkg.sv pkg/fsm_misc_pkg.sv \
                   csr_controller.sv spi_peripheral.sv util/async_fifo.sv \
-                  sram/sram.sv sram/sram_banks.sv sram/sram_logic.sv \
+                  memory/latch_mem_32.sv memory/fsm_mem.sv \
                   datapath/fsm.sv datapath/misc.sv datapath/rx_serializer.sv \
                   datapath/rx_pattern.sv datapath/tx_parallelizer.sv \
                   datapath/tx_clk_gen.sv datapath/tx_gpio.sv fsm_main.sv
@@ -33,9 +33,6 @@ VERILOG_SOURCES += $(PDK_ROOT)/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilo
 VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
 
 endif
-
-# Hard SRAMs need the functional PDK models in both RTL and gate simulations.
-include $(dir $(lastword $(MAKEFILE_LIST)))sram_models.mk
 
 # Allow sharing configuration between design and testbench via `include`:
 COMPILE_ARGS 		+= -I$(SRC_DIR)

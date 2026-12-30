@@ -21,22 +21,15 @@ module csr_controller import fsm_ctrl_pkg::*; (
 
     input state_t state_rx, state_tx,
 
-    // Single-port state memories in fsm_main.
-    output logic state_mem_rx_en,
-    output logic state_mem_rx_we,
-    output logic [5:0] state_mem_rx_addr,
-    output logic [127:0] state_mem_rx_wdata,
-    output logic [127:0] state_mem_rx_wmask,
-    input logic [127:0] state_word_rx,
-    input logic state_word_rx_valid,
-
-    output logic state_mem_tx_en,
-    output logic state_mem_tx_we,
-    output logic [5:0] state_mem_tx_addr,
-    output logic [127:0] state_mem_tx_wdata,
-    output logic [127:0] state_mem_tx_wmask,
-    input logic [127:0] state_word_tx,
-    input logic state_word_tx_valid
+    // Shared programming bus. Only the selected stopped engine is enabled.
+    output logic mem_rx_prog_en,
+    output logic mem_tx_prog_en,
+    output logic mem_wr_en,
+    output logic [1:0] mem_bank,
+    output logic [4:0] mem_addr,
+    output logic [MEM_WORD_W-1:0] mem_wdata,
+    input logic [MEM_WORD_W-1:0] mem_rx_rdata,
+    input logic [MEM_WORD_W-1:0] mem_tx_rdata
 );
 
 /*
@@ -53,7 +46,7 @@ Initialization: reset to zero, write only needed values while both FSMs are disa
   - Physical pad open-drain enable mask, 8b (e.g. I2C)
   Total: cfg_rx (317b) + cfg_tx (156b) + cfg_uio_oe (8b) = 481b
 
-Dynamic counters, flags and state counters (144b) reside in fsm_main and its
+Dynamic counters, flags and state counters (142b) reside in fsm_main and its
 misc instances. They reset to zero and update through FSM actions.
 Static configuration feeds fsm_main directly; enabling an FSM starts execution.
 
@@ -62,59 +55,53 @@ Additional initialization CSRs (planned):
   - (optional) Manual control-pad override enable/value, 2b (initialize override disabled)
 
 Controller registers: RX/TX run enables, 2b (initialize disabled).
-SRAM programming and runtime status are accessed through the same address map.
+Latch memory programming and runtime status are accessed through the same address map.
 SPI transport status (FIFO levels, overflow/underrun) belongs to the SPI frontend.
 */
 
-// SRAM select and access control signals
-logic [6:0] sram_select;    // [6] bank (0 RX, 1 TX), [5:0] state word address
-logic sram_byte_access, sram_selected_running, sram_access;
-logic [3:0] sram_byte_offset;
-// SRAM readback
-logic sram_read_pending;
-logic [3:0] sram_read_offset;
-logic [127:0] selected_word;
-logic selected_word_valid;
-// Interface
-logic core_error;           // Invalid register access or writes
-logic request_accepted;       // Indicates if the current request has been accepted by the controller
-logic [7:0] core_rdata;       // Read data from the core
-logic core_readable;          // Indicates if the current address is readable
+// Memory selector and byte staging window (0x60..0x66).
+// The selector is {RX/TX, bank[1:0], row[4:0]}. Writes to 0x61..0x65
+// fill the staging buffer; bit 0 of 0x66 commits a complete word.
+logic [7:0] mem_select;
+logic [39:0] mem_staging;
+logic [4:0] mem_byte_valid;
+logic mem_byte_access, mem_selected_running, mem_bank_valid, mem_word_complete;
+logic [2:0] mem_byte_offset;
+logic mem_write_active, mem_write_hold, mem_read_pending;
+logic [2:0] mem_read_offset;
+logic mem_access_active;
+logic [39:0] selected_word;
 
-assign req_ready = rst_n && !sram_read_pending && !rsp_valid;
+logic core_error;
+logic request_accepted;
+logic [7:0] core_rdata;
+logic core_readable;
+
+// Block subsequent queued commands while the latch write strobe is open,
+// for a full hold cycle after it closes, or while a read is outstanding.
+assign req_ready = rst_n && !mem_write_active && !mem_write_hold &&
+                   !mem_read_pending && !rsp_valid;
 assign request_accepted = req_valid && req_ready;
+assign mem_byte_access = (req_addr >= 7'h61) && (req_addr <= 7'h65);
+assign mem_byte_offset = 3'(req_addr - 7'h61);
+assign mem_selected_running = mem_select[7] ? tx_en : rx_en;
+assign mem_bank_valid = (mem_select[6:5] != 2'd3);
+assign mem_word_complete = (mem_select[6:5] == MEM_STATE_BANK)
+                         ? (&mem_byte_valid) : (&mem_byte_valid[2:0]);
 
-// State SRAM byte window (0x61..0x70). Native per-bit masks allow
-// programming one byte at a time without assembling a 128-bit state word.
-assign sram_byte_access = (req_addr >= 7'h61) && (req_addr <= 7'h70);
-assign sram_byte_offset = 4'(req_addr - 7'h61);
-assign sram_selected_running = sram_select[6] ? tx_en : rx_en;
-assign sram_access = request_accepted && sram_byte_access && !sram_selected_running;
+assign mem_access_active = rst_n && (mem_write_active || mem_write_hold || mem_read_pending);
+assign mem_rx_prog_en = mem_access_active && !mem_select[7] && !rx_en;
+assign mem_tx_prog_en = mem_access_active && mem_select[7] && !tx_en;
+// A registered strobe avoids decode glitches on the latch gate. The bank,
+// address and staging data stay unchanged throughout the busy interval.
+assign mem_wr_en = mem_write_active;
+assign mem_bank = mem_select[6:5];
+assign mem_addr = mem_select[4:0];
+assign mem_wdata = mem_staging[MEM_WORD_W-1:0];
+assign selected_word = {4'b0, (mem_select[7] ? mem_tx_rdata : mem_rx_rdata)};
 
-// FSM main state SRAM memory access control signals
-assign state_mem_rx_en = sram_access && !sram_select[6];
-assign state_mem_tx_en = sram_access && sram_select[6];
-
-assign state_mem_rx_we = state_mem_rx_en && req_write;
-assign state_mem_tx_we = state_mem_tx_en && req_write;
-
-assign state_mem_rx_addr = sram_select[5:0];
-assign state_mem_tx_addr = sram_select[5:0];
-
-assign state_mem_rx_wdata = {16{req_wdata}};
-assign state_mem_tx_wdata = state_mem_rx_wdata;
-
-assign state_mem_rx_wmask = 128'hFF << {sram_byte_offset, 3'b000};
-assign state_mem_tx_wmask = state_mem_rx_wmask;
-
-// The selector is held while a read is outstanding. Wait for the
-// selected memory's valid signal before returning the requested byte.
-assign selected_word = sram_select[6] ? state_word_tx : state_word_rx;
-assign selected_word_valid = sram_select[6] ? state_word_tx_valid : state_word_rx_valid;
-
-// Static CSR read mux. Reserved bits return zero; the SRAM window is
-// handled separately because it needs a clocked memory access.
-// Non SRAM CSR read is combinational but result is put into rsp_rdata on next clk cycle
+// Static CSR read mux. Memory-window reads are captured one core clock
+// after the programming read address has been selected.
 always_comb begin
     core_rdata = '0;
     core_readable = 1'b1;
@@ -216,17 +203,16 @@ always_comb begin
 
         7'h5D: core_rdata = cfg_tx.open_drain_mask;
 
-        7'h60: core_rdata = {1'b0, sram_select};
+        7'h60: core_rdata = mem_select;
         7'h72: core_rdata = {4'b0, core_error, tx_en, rx_en, 1'b0};
-        7'h73: core_rdata = {2'b0, state_rx};
-        7'h74: core_rdata = {2'b0, state_tx};
+        7'h73: core_rdata = {3'b0, state_rx};
+        7'h74: core_rdata = {3'b0, state_tx};
         default: core_readable = 1'b0;
     endcase
 end
 
-// Each accepted write updates its addressed byte. Static CSRs are only
-// writable while both FSMs are stopped; a running FSM owns its SRAM port.
-// CSR writes and SRAM writes are clocked
+// Static setup CSRs remain writable only while both FSMs are stopped.
+// Configuration-memory programming is allowed for either stopped engine.
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         cfg_rx <= '0;
@@ -234,20 +220,29 @@ always_ff @(posedge clk or negedge rst_n) begin
         cfg_uio_oe <= '0;
         rx_en <= 1'b0;
         tx_en <= 1'b0;
-        sram_select <= '0;
+        mem_select <= '0;
+        mem_staging <= '0;
+        mem_byte_valid <= '0;
+        mem_write_active <= 1'b0;
+        mem_write_hold <= 1'b0;
         core_error <= 1'b0;
-        sram_read_pending <= 1'b0;
-        sram_read_offset <= '0;
+        mem_read_pending <= 1'b0;
+        mem_read_offset <= '0;
         rsp_valid <= 1'b0;
         rsp_rdata <= '0;
     end else begin
         if (rsp_valid && rsp_ready)
             rsp_valid <= 1'b0;
 
-        if (sram_read_pending && selected_word_valid) begin
-            rsp_rdata <= selected_word[8*sram_read_offset +: 8];
+        // The strobe opens for one full core cycle. Keep the programming
+        // inputs unchanged for another cycle after the strobe closes.
+        mem_write_active <= 1'b0;
+        mem_write_hold <= mem_write_active;
+
+        if (mem_read_pending) begin
+            rsp_rdata <= selected_word[8*mem_read_offset +: 8];
             rsp_valid <= 1'b1;
-            sram_read_pending <= 1'b0;
+            mem_read_pending <= 1'b0;
         end
 
         if (request_accepted) begin
@@ -255,10 +250,27 @@ always_ff @(posedge clk or negedge rst_n) begin
                 if (req_addr == 7'h00) begin
                     {tx_en, rx_en} <= req_wdata[1:0];
                 end else if (req_addr == 7'h60) begin
-                    sram_select <= req_wdata[6:0];
-                end else if (sram_byte_access) begin
-                    if (sram_selected_running)
+                    mem_select <= req_wdata;
+                    mem_staging <= '0;
+                    mem_byte_valid <= '0;
+                    if (req_wdata[6:5] == 2'd3)
                         core_error <= 1'b1;
+                end else if (mem_byte_access) begin
+                    if (mem_selected_running || !mem_bank_valid) begin
+                        core_error <= 1'b1;
+                    end else begin
+                        mem_staging[8*mem_byte_offset +: 8] <= req_wdata;
+                        mem_byte_valid[mem_byte_offset] <= 1'b1;
+                    end
+                end else if (req_addr == 7'h66) begin
+                    if (req_wdata[0]) begin
+                        if (mem_selected_running || !mem_bank_valid || !mem_word_complete) begin
+                            core_error <= 1'b1;
+                        end else begin
+                            mem_write_active <= 1'b1;
+                            mem_byte_valid <= '0;
+                        end
+                    end
                 end else if (rx_en || tx_en) begin
                     core_error <= 1'b1;
                 end else begin
@@ -361,9 +373,9 @@ always_ff @(posedge clk or negedge rst_n) begin
                         default: core_error <= 1'b1;
                     endcase
                 end
-            end else if (sram_access) begin
-                sram_read_offset <= sram_byte_offset;
-                sram_read_pending <= 1'b1;
+            end else if (mem_byte_access && !mem_selected_running && mem_bank_valid) begin
+                mem_read_offset <= mem_byte_offset;
+                mem_read_pending <= 1'b1;
             end else begin
                 rsp_rdata <= core_rdata;
                 rsp_valid <= 1'b1;

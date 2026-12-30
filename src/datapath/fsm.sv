@@ -1,5 +1,4 @@
 module fsm import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
-    input logic clk,
     input logic rst,
     input logic en,
 
@@ -7,10 +6,17 @@ module fsm import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     input logic [7:0] rise_edge,
     input logic [7:0] fall_edge,
     input misc_t misc,
-    input cfg_word_t cfg,
+    // LUT configs are {input2 selector, input1 selector, input0 selector,
+    // truth table}. Selectors address the live 32-bit decision bus.
+    input lut_cfg_t lut1_cfg,
+    input lut_cfg_t lut2_cfg,
+    input state_t jump_target1,
+    input state_t jump_target2,
+    input logic default_advance,
     input state_t state,
 
-    output logic [ACTION_W-1:0] action,
+    // Select the action to read from fsm_mem. 3 disables the action.
+    output logic [1:0] action_sel,
     output state_t next_state
 );
 
@@ -20,30 +26,29 @@ assign signals = {misc, fall_edge, rise_edge, uio_in};
 logic [2:0] lut1_idx, lut2_idx;
 logic [7:0] lut1_truth, lut2_truth;
 
-assign lut1_idx = {signals[cfg.lut1_addr[2]],
-                   signals[cfg.lut1_addr[1]],
-                   signals[cfg.lut1_addr[0]]};
-assign lut2_idx = {signals[cfg.lut2_addr[2]],
-                   signals[cfg.lut2_addr[1]],
-                   signals[cfg.lut2_addr[0]]};
+assign lut1_idx = {signals[lut1_cfg[22:18]],
+                   signals[lut1_cfg[17:13]],
+                   signals[lut1_cfg[12:8]]};
+assign lut2_idx = {signals[lut2_cfg[22:18]],
+                   signals[lut2_cfg[17:13]],
+                   signals[lut2_cfg[12:8]]};
 
-// Index plain vectors because Icarus rejects variable indexing of these struct fields.
-assign lut1_truth = cfg.lut1_truth;
-assign lut2_truth = cfg.lut2_truth;
+assign lut1_truth = lut1_cfg[7:0];
+assign lut2_truth = lut2_cfg[7:0];
 
 always_comb begin
-    action = '0;
+    action_sel = 2'd3;
     next_state = state;
     if (en && !rst) begin
         if (lut1_truth[lut1_idx]) begin
-            action = cfg.action[0];
-            next_state = cfg.jump_target1;
+            action_sel = 2'd0;
+            next_state = jump_target1;
         end else if (lut2_truth[lut2_idx]) begin
-            action = cfg.action[1];
-            next_state = cfg.jump_target2;
+            action_sel = 2'd1;
+            next_state = jump_target2;
         end else begin
-            action = cfg.action[2];
-            if (cfg.default_advance) begin
+            action_sel = 2'd2;
+            if (default_advance) begin
                 next_state = state + 1'b1;
             end
         end

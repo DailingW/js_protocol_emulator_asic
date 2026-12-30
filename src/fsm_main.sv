@@ -15,27 +15,18 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     input tx_fsm_csr_t cfg_tx,
     input logic [7:0] cfg_uio_oe,
 
-    output logic [5:0] state_rx,              // 64 states
-    output logic [5:0] state_tx,              // 64 states
+    output state_t state_rx, state_tx,
 
-    // Single-port state memory; addresses select one of 64 128-bit words.
-    // External programming/readback is available while the corresponding FSM
-    // is disabled. A running FSM owns its SRAM port for state fetches.
-    input logic state_mem_rx_en,
-    input logic state_mem_rx_we,
-    input logic [5:0] state_mem_rx_addr,
-    input logic [127:0] state_mem_rx_wdata,
-    input logic [127:0] state_mem_rx_wmask,    // 1 = write this bit
-    output wire [127:0] state_word_rx,        // clocked SRAM read output
-    output wire state_word_rx_valid,
-
-    input logic state_mem_tx_en,
-    input logic state_mem_tx_we,
-    input logic [5:0] state_mem_tx_addr,
-    input logic [127:0] state_mem_tx_wdata,
-    input logic [127:0] state_mem_tx_wmask,    // 1 = write this bit
-    output wire [127:0] state_word_tx,        // clocked SRAM read output
-    output wire state_word_tx_valid,
+    // Shared programming bus from the CSR controller. A stopped engine
+    // uses these signals to access one of its three configuration banks.
+    input logic mem_rx_prog_en,
+    input logic mem_tx_prog_en,
+    input logic mem_wr_en,
+    input logic [1:0] mem_bank,
+    input logic [4:0] mem_addr,
+    input logic [MEM_WORD_W-1:0] mem_wdata,
+    output logic [MEM_WORD_W-1:0] mem_rx_rdata,
+    output logic [MEM_WORD_W-1:0] mem_tx_rdata,
 
     // Output async fifo rx for rx out stream to push to
     // Input async fifo tx for tx in stream to pull from
@@ -46,42 +37,55 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     output logic tx_in_stream_ready
 );
 
-// SRAM memory
-// - State memory for the FSM 2x 64x64 per FSM, 4 total (RX and TX FSM)
-
-// Each direction owns two 64x64 macros. A read completes after the accepting
-// rising edge with state_word_valid high; writes/idle hold state_word.
-// Reset blocks accesses without clearing SRAM. Program words before use.
-logic rx_runtime_read, tx_runtime_read;
+// Each direction has its own state, LUT and action configuration tables.
 logic rx_execute, tx_execute;
+logic rx_run_q, tx_run_q;
 state_t next_state_rx, next_state_tx;
+lut_cfg_t lut1_cfg_rx, lut2_cfg_rx, lut1_cfg_tx, lut2_cfg_tx;
+state_t jump_target1_rx, jump_target2_rx, jump_target1_tx, jump_target2_tx;
+logic default_advance_rx, default_advance_tx;
+logic [1:0] action_sel_rx, action_sel_tx;
+logic [ACTION_W-1:0] action_rx, action_tx;
 
-// Tag runtime reads so a programming readback cannot execute as the first state.
-assign rx_execute = rx_en && rx_runtime_read && state_word_rx_valid;
-assign tx_execute = tx_en && tx_runtime_read && state_word_tx_valid;
+// Reads are combinational at the current state. Retain the original
+// one-cycle startup delay so run-control and datapath timing are unchanged.
+assign rx_execute = rst_n && rx_en && rx_run_q && !mem_rx_prog_en;
+assign tx_execute = rst_n && tx_en && tx_run_q && !mem_tx_prog_en;
 
-sram_logic u_state_mem_rx (
-    .clk(clk),
+fsm_mem u_state_mem_rx (
     .rst_n(rst_n),
-    .en(rx_en || state_mem_rx_en),
-    .we(!rx_en && state_mem_rx_we),
-    .word_addr(rx_en ? (rx_execute ? next_state_rx : state_rx) : state_mem_rx_addr),
-    .wdata(state_mem_rx_wdata),
-    .wmask(state_mem_rx_wmask),
-    .rdata(state_word_rx),
-    .rvalid(state_word_rx_valid)
+    .prog_en(mem_rx_prog_en && !rx_en),
+    .wr_en(mem_wr_en),
+    .prog_bank(mem_bank),
+    .prog_addr(mem_addr),
+    .wr_data(mem_wdata),
+    .prog_rdata(mem_rx_rdata),
+    .state_addr(state_rx),
+    .action_sel(action_sel_rx),
+    .lut1_cfg(lut1_cfg_rx),
+    .lut2_cfg(lut2_cfg_rx),
+    .jump_target1(jump_target1_rx),
+    .jump_target2(jump_target2_rx),
+    .default_advance(default_advance_rx),
+    .action(action_rx)
 );
 
-sram_logic u_state_mem_tx (
-    .clk(clk),
+fsm_mem u_state_mem_tx (
     .rst_n(rst_n),
-    .en(tx_en || state_mem_tx_en),
-    .we(!tx_en && state_mem_tx_we),
-    .word_addr(tx_en ? (tx_execute ? next_state_tx : state_tx) : state_mem_tx_addr),
-    .wdata(state_mem_tx_wdata),
-    .wmask(state_mem_tx_wmask),
-    .rdata(state_word_tx),
-    .rvalid(state_word_tx_valid)
+    .prog_en(mem_tx_prog_en && !tx_en),
+    .wr_en(mem_wr_en),
+    .prog_bank(mem_bank),
+    .prog_addr(mem_addr),
+    .wr_data(mem_wdata),
+    .prog_rdata(mem_tx_rdata),
+    .state_addr(state_tx),
+    .action_sel(action_sel_tx),
+    .lut1_cfg(lut1_cfg_tx),
+    .lut2_cfg(lut2_cfg_tx),
+    .jump_target1(jump_target1_tx),
+    .jump_target2(jump_target2_tx),
+    .default_advance(default_advance_tx),
+    .action(action_tx)
 );
 
 logic [7:0] uio_in_prev;  // last sampled pad state
@@ -104,9 +108,9 @@ end
 Dynamic FSM registers (per fsm_main, 1 RX + 1 TX FSM)
 Initialization: reset to zero; update through FSM actions during execution.
   - Bit, cycle, aux0, aux1 counters, 4x 16b per FSM, 128b total
-  - State counter, 6b per FSM, 12b total
+  - State counter, 5b per FSM, 10b total
   - Flags, 2b per FSM, 4b total (local flag and outgoing handshake flag)
-  Total: 144b. Static CSRs reside in csr_controller and feed this module directly.
+  Total: 142b. Static CSRs reside in csr_controller and feed this module directly.
 
 NOTE: TX modes (selected through tx_width and bit_order_map):
   - Serial (width = 0): stream one payload bit per accepted advance, e.g. UART or SPI.
@@ -153,29 +157,26 @@ assign tx_control_pad_map = cfg_tx.control_pad_map;
 assign tx_control_pad_en = cfg_tx.control_pad_en;
 assign tx_control_initial_level = cfg_tx.control_initial_level;
 
-// On the first runtime read, fetch the current state without executing it.
-// Each later edge executes that state and simultaneously fetches its successor.
+// Register the successor on the same edge that consumes the selected action.
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         state_rx <= '0;
-        rx_runtime_read <= 1'b0;
+        rx_run_q <= 1'b0;
     end else begin
-        rx_runtime_read <= rx_en;
-        if (rx_execute) begin
+        rx_run_q <= rx_en;
+        if (rx_execute)
             state_rx <= next_state_rx;
-        end
     end
 end
 
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         state_tx <= '0;
-        tx_runtime_read <= 1'b0;
+        tx_run_q <= 1'b0;
     end else begin
-        tx_runtime_read <= tx_en;
-        if (tx_execute) begin
+        tx_run_q <= tx_en;
+        if (tx_execute)
             state_tx <= next_state_tx;
-        end
     end
 end
 
@@ -184,7 +185,6 @@ for (genvar lane = 0; lane < 8; lane++) begin : gen_index_map
     assign tx_index_map[lane] = bit_order_map_tx[lane];
 end
 
-logic [ACTION_W-1:0] action_rx, action_tx;
 rx_action_t rx_action;
 tx_action_t tx_action;
 misc_t misc_rx, misc_tx;
@@ -234,30 +234,36 @@ assign tx_in_stream_ready = tx_action.load && tx_parallelizer_ready;
 
 // FSM Logic
 fsm u_fsm_rx (
-    .clk(clk),
     .rst(~rst_n),
     .en(rx_execute),
     .uio_in(uio_in),
     .rise_edge(rise),
     .fall_edge(fall),
-    .action(action_rx),
+    .misc(misc_rx),
+    .lut1_cfg(lut1_cfg_rx),
+    .lut2_cfg(lut2_cfg_rx),
+    .jump_target1(jump_target1_rx),
+    .jump_target2(jump_target2_rx),
+    .default_advance(default_advance_rx),
     .state(state_rx),
-    .next_state(next_state_rx),
-    .cfg(state_word_rx),
-    .misc(misc_rx)
+    .action_sel(action_sel_rx),
+    .next_state(next_state_rx)
 );
 fsm u_fsm_tx (
-    .clk(clk),
     .rst(~rst_n),
     .en(tx_execute),
     .uio_in(uio_in),
     .rise_edge(rise),
     .fall_edge(fall),
-    .action(action_tx),
+    .misc(misc_tx),
+    .lut1_cfg(lut1_cfg_tx),
+    .lut2_cfg(lut2_cfg_tx),
+    .jump_target1(jump_target1_tx),
+    .jump_target2(jump_target2_tx),
+    .default_advance(default_advance_tx),
     .state(state_tx),
-    .next_state(next_state_tx),
-    .cfg(state_word_tx),
-    .misc(misc_tx)
+    .action_sel(action_sel_tx),
+    .next_state(next_state_tx)
 );
 
 // MISC Logic
