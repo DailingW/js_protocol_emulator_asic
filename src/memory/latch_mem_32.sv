@@ -8,7 +8,8 @@ module latch_mem_32 #(
     input  logic [4:0]                          wr_addr,
     input  logic [DATA_WIDTH-1:0]               wr_data,
     input  logic [READ_PORTS-1:0][4:0]          rd_addr,
-    output logic [READ_PORTS-1:0][DATA_WIDTH-1:0] rd_data
+    output logic [READ_PORTS-1:0][DATA_WIDTH-1:0] rd_data,
+    output logic [31:0][DATA_WIDTH-1:0]         all_words
 );
 
     // 32 entries of DATA_WIDTH-bit words
@@ -36,6 +37,8 @@ module latch_mem_32 #(
                     mem[i] = wr_data;
                 end
             end
+            // Direct access to the stored bits, with no extra read mux.
+            assign all_words[i] = mem[i];
         end
     endgenerate
 
