@@ -39,9 +39,22 @@ module latch_mem_32 #(
         end
     endgenerate
 
-    // Each read port has its own mux over the same 32 words.
+    // Decode the address once per read port and share the row select
+    // across the word. OR the masked rows to get the selected word.
     for (genvar port = 0; port < READ_PORTS; port++) begin : gen_read_ports
-        assign rd_data[port] = mem[rd_addr[port]];
+        logic [31:0] row_sel;
+        logic [DATA_WIDTH-1:0] read_word;
+
+        assign row_sel = 32'b1 << rd_addr[port];
+
+        always_comb begin
+            read_word = '0;
+            for (int row = 0; row < 32; row++) begin
+                read_word |= mem[row] & {DATA_WIDTH{row_sel[row]}};
+            end
+        end
+
+        assign rd_data[port] = read_word;
     end
 
 endmodule

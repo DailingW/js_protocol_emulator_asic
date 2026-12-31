@@ -21,7 +21,7 @@
   "PL_RESIZER_SETUP_SLACK_MARGIN": 0.25,
   "//timing_repair": "Use standard placement and repair on global-route parasitics. High-fanout memory select and reset signals are worth repairing before detailed routing.",
   "MAX_TRANSITION_CONSTRAINT": 0.75,
-  "MAX_FANOUT_CONSTRAINT": 8,
+  "MAX_FANOUT_CONSTRAINT": 12,
   "DESIGN_REPAIR_MAX_SLEW_PCT": 25,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
