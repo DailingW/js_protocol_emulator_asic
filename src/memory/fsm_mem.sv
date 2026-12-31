@@ -1,10 +1,9 @@
 `default_nettype none
 
-// Configuration memory for one RX or TX engine. The LUT definitions are
-// available in parallel, with one ordinary read port for host readback.
+// Configuration memory for one RX or TX engine. The state and action
+// tables each have one read port, and the LUT table has two.
 module fsm_mem import fsm_ctrl_pkg::*; (
     input  logic        rst_n,
-    input  logic        run_en,
 
     // Program or read back a whole word while the engine is stopped.
     // Keep prog_bank, prog_addr and wr_data stable during the write strobe.
@@ -19,9 +18,8 @@ module fsm_mem import fsm_ctrl_pkg::*; (
     // drives action_sel: 0 = A1, 1 = A2, 2 = default, 3 = no action.
     input  state_t      state_addr,
     input  logic [1:0]  action_sel,
-    output lut_table_t  lut_cfgs,
-    output logic [4:0]  lut1_idx,
-    output logic [4:0]  lut2_idx,
+    output lut_cfg_t    lut1_cfg,
+    output lut_cfg_t    lut2_cfg,
     output state_t      jump_target1,
     output state_t      jump_target2,
     output logic        default_advance,
@@ -29,45 +27,45 @@ module fsm_mem import fsm_ctrl_pkg::*; (
 );
     cfg_word_t state_word;
     logic [4:0] action_addr;
-    lut_cfg_t lut_rd_data;
+    logic [1:0][4:0] lut_rd_addr;
+    logic [1:0][LUT_CFG_W-1:0] lut_rd_data;
     logic [ACTION_W-1:0] action_rd_data;
-    logic prog_access;
 
-    assign prog_access = prog_en && !run_en;
     assign default_advance = state_word.default_advance;
     assign jump_target1 = state_word.jump_target1;
     assign jump_target2 = state_word.jump_target2;
-    assign lut1_idx = state_word.lut1_idx;
-    assign lut2_idx = state_word.lut2_idx;
 
     latch_mem_32 #(
         .DATA_WIDTH(MEM_WORD_W),
         .READ_PORTS(1)
     ) u_state_mem (
         .rst_n   (rst_n),
-        .prog_en (prog_access && prog_bank == fsm_ctrl_pkg::MEM_STATE_BANK),
+        .prog_en (prog_en && prog_bank == fsm_ctrl_pkg::MEM_STATE_BANK),
         .wr_en   (wr_en),
         .wr_addr (prog_addr),
         .wr_data (wr_data),
-        .rd_addr (run_en ? state_addr : prog_addr),
-        .rd_data (state_word),
-        .all_words ()
+        .rd_addr (prog_en ? prog_addr : state_addr),
+        .rd_data (state_word)
     );
 
-    // Evaluate all stored LUTs independently of the state address. The
-    // normal read mux is used only for programming readback.
+    // Both LUT definitions can be fetched at the same time. Reuse port 0
+    // for programming readback, which only takes place while stopped.
+    assign lut_rd_addr[0] = prog_en ? prog_addr : state_word.lut1_idx;
+    assign lut_rd_addr[1] = state_word.lut2_idx;
+    assign lut1_cfg = lut_rd_data[0];
+    assign lut2_cfg = lut_rd_data[1];
+
     latch_mem_32 #(
         .DATA_WIDTH(LUT_CFG_W),
-        .READ_PORTS(1)
+        .READ_PORTS(2)
     ) u_lut_mem (
         .rst_n   (rst_n),
-        .prog_en (prog_access && prog_bank == fsm_ctrl_pkg::MEM_LUT_BANK),
+        .prog_en (prog_en && prog_bank == fsm_ctrl_pkg::MEM_LUT_BANK),
         .wr_en   (wr_en),
         .wr_addr (prog_addr),
         .wr_data (wr_data[22:0]),
-        .rd_addr (prog_addr),
-        .rd_data (lut_rd_data),
-        .all_words (lut_cfgs)
+        .rd_addr (lut_rd_addr),
+        .rd_data (lut_rd_data)
     );
 
     // Only the winning action needs to be read from memory.
@@ -84,24 +82,23 @@ module fsm_mem import fsm_ctrl_pkg::*; (
         .READ_PORTS(1)
     ) u_action_mem (
         .rst_n   (rst_n),
-        .prog_en (prog_access && prog_bank == fsm_ctrl_pkg::MEM_ACTION_BANK),
+        .prog_en (prog_en && prog_bank == fsm_ctrl_pkg::MEM_ACTION_BANK),
         .wr_en   (wr_en),
         .wr_addr (prog_addr),
         .wr_data (wr_data[22:0]),
-        .rd_addr (run_en ? action_addr : prog_addr),
-        .rd_data (action_rd_data),
-        .all_words ()
+        .rd_addr (prog_en ? prog_addr : action_addr),
+        .rd_data (action_rd_data)
     );
 
-    assign action = (run_en && action_sel != 2'd3) ? action_rd_data : '0;
+    assign action = (prog_en || action_sel == 2'd3) ? '0 : action_rd_data;
 
     // Bank 3 is reserved. Shorter config words are zero-extended.
     always_comb begin
         prog_rdata = '0;
-        if (prog_access) begin
+        if (prog_en) begin
             case (prog_bank)
                 fsm_ctrl_pkg::MEM_STATE_BANK:  prog_rdata = state_word;
-                fsm_ctrl_pkg::MEM_LUT_BANK:    prog_rdata = {13'b0, lut_rd_data};
+                fsm_ctrl_pkg::MEM_LUT_BANK:    prog_rdata = {13'b0, lut_rd_data[0]};
                 fsm_ctrl_pkg::MEM_ACTION_BANK: prog_rdata = {13'b0, action_rd_data};
                 default:     prog_rdata = '0;
             endcase

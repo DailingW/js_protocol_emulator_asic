@@ -41,8 +41,7 @@ module fsm_main import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
 logic rx_execute, tx_execute;
 logic rx_run_q, tx_run_q;
 state_t next_state_rx, next_state_tx;
-lut_table_t lut_cfgs_rx, lut_cfgs_tx;
-logic [4:0] lut1_idx_rx, lut2_idx_rx, lut1_idx_tx, lut2_idx_tx;
+lut_cfg_t lut1_cfg_rx, lut2_cfg_rx, lut1_cfg_tx, lut2_cfg_tx;
 state_t jump_target1_rx, jump_target2_rx, jump_target1_tx, jump_target2_tx;
 logic default_advance_rx, default_advance_tx;
 logic [1:0] action_sel_rx, action_sel_tx;
@@ -50,13 +49,12 @@ logic [ACTION_W-1:0] action_rx, action_tx;
 
 // Reads are combinational at the current state. Retain the original
 // one-cycle startup delay so run-control and datapath timing are unchanged.
-assign rx_execute = rst_n && rx_en && rx_run_q;
-assign tx_execute = rst_n && tx_en && tx_run_q;
+assign rx_execute = rst_n && rx_en && rx_run_q && !mem_rx_prog_en;
+assign tx_execute = rst_n && tx_en && tx_run_q && !mem_tx_prog_en;
 
 fsm_mem u_state_mem_rx (
     .rst_n(rst_n),
-    .run_en(rx_en),
-    .prog_en(mem_rx_prog_en),
+    .prog_en(mem_rx_prog_en && !rx_en),
     .wr_en(mem_wr_en),
     .prog_bank(mem_bank),
     .prog_addr(mem_addr),
@@ -64,9 +62,8 @@ fsm_mem u_state_mem_rx (
     .prog_rdata(mem_rx_rdata),
     .state_addr(state_rx),
     .action_sel(action_sel_rx),
-    .lut_cfgs(lut_cfgs_rx),
-    .lut1_idx(lut1_idx_rx),
-    .lut2_idx(lut2_idx_rx),
+    .lut1_cfg(lut1_cfg_rx),
+    .lut2_cfg(lut2_cfg_rx),
     .jump_target1(jump_target1_rx),
     .jump_target2(jump_target2_rx),
     .default_advance(default_advance_rx),
@@ -75,8 +72,7 @@ fsm_mem u_state_mem_rx (
 
 fsm_mem u_state_mem_tx (
     .rst_n(rst_n),
-    .run_en(tx_en),
-    .prog_en(mem_tx_prog_en),
+    .prog_en(mem_tx_prog_en && !tx_en),
     .wr_en(mem_wr_en),
     .prog_bank(mem_bank),
     .prog_addr(mem_addr),
@@ -84,9 +80,8 @@ fsm_mem u_state_mem_tx (
     .prog_rdata(mem_tx_rdata),
     .state_addr(state_tx),
     .action_sel(action_sel_tx),
-    .lut_cfgs(lut_cfgs_tx),
-    .lut1_idx(lut1_idx_tx),
-    .lut2_idx(lut2_idx_tx),
+    .lut1_cfg(lut1_cfg_tx),
+    .lut2_cfg(lut2_cfg_tx),
     .jump_target1(jump_target1_tx),
     .jump_target2(jump_target2_tx),
     .default_advance(default_advance_tx),
@@ -245,9 +240,8 @@ fsm u_fsm_rx (
     .rise_edge(rise),
     .fall_edge(fall),
     .misc(misc_rx),
-    .lut_cfgs(lut_cfgs_rx),
-    .lut1_idx(lut1_idx_rx),
-    .lut2_idx(lut2_idx_rx),
+    .lut1_cfg(lut1_cfg_rx),
+    .lut2_cfg(lut2_cfg_rx),
     .jump_target1(jump_target1_rx),
     .jump_target2(jump_target2_rx),
     .default_advance(default_advance_rx),
@@ -262,9 +256,8 @@ fsm u_fsm_tx (
     .rise_edge(rise),
     .fall_edge(fall),
     .misc(misc_tx),
-    .lut_cfgs(lut_cfgs_tx),
-    .lut1_idx(lut1_idx_tx),
-    .lut2_idx(lut2_idx_tx),
+    .lut1_cfg(lut1_cfg_tx),
+    .lut2_cfg(lut2_cfg_tx),
     .jump_target1(jump_target1_tx),
     .jump_target2(jump_target2_tx),
     .default_advance(default_advance_tx),

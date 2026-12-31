@@ -6,11 +6,10 @@ module fsm import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
     input logic [7:0] rise_edge,
     input logic [7:0] fall_edge,
     input misc_t misc,
-    // All LUT definitions are available directly from the latch memory.
-    // The state selects two of their continuously evaluated results.
-    input lut_table_t lut_cfgs,
-    input logic [4:0] lut1_idx,
-    input logic [4:0] lut2_idx,
+    // LUT configs are {input2 selector, input1 selector, input0 selector,
+    // truth table}. Selectors address the live 32-bit decision bus.
+    input lut_cfg_t lut1_cfg,
+    input lut_cfg_t lut2_cfg,
     input state_t jump_target1,
     input state_t jump_target2,
     input logic default_advance,
@@ -24,29 +23,27 @@ module fsm import fsm_ctrl_pkg::*, fsm_misc_pkg::*; (
 logic [31:0] signals;
 assign signals = {misc, fall_edge, rise_edge, uio_in};
 
-logic [31:0] lut_results;
+logic [2:0] lut1_idx, lut2_idx;
+logic [7:0] lut1_truth, lut2_truth;
 
-// The input selection and truth-table lookup can settle independently
-// of the state memory. Select two single-bit results after state fetch.
-for (genvar i = 0; i < 32; i++) begin : gen_lut_eval
-    lut_cfg_t cfg;
-    logic [2:0] input_idx;
-    logic [7:0] truth;
-    assign cfg = lut_cfgs[i];
-    assign input_idx = {signals[cfg[22:18]], signals[cfg[17:13]],
-                        signals[cfg[12:8]]};
-    assign truth = cfg[7:0];
-    assign lut_results[i] = truth[input_idx];
-end
+assign lut1_idx = {signals[lut1_cfg[22:18]],
+                   signals[lut1_cfg[17:13]],
+                   signals[lut1_cfg[12:8]]};
+assign lut2_idx = {signals[lut2_cfg[22:18]],
+                   signals[lut2_cfg[17:13]],
+                   signals[lut2_cfg[12:8]]};
+
+assign lut1_truth = lut1_cfg[7:0];
+assign lut2_truth = lut2_cfg[7:0];
 
 always_comb begin
     action_sel = 2'd3;
     next_state = state;
     if (en && !rst) begin
-        if (lut_results[lut1_idx]) begin
+        if (lut1_truth[lut1_idx]) begin
             action_sel = 2'd0;
             next_state = jump_target1;
-        end else if (lut_results[lut2_idx]) begin
+        end else if (lut2_truth[lut2_idx]) begin
             action_sel = 2'd1;
             next_state = jump_target2;
         end else begin

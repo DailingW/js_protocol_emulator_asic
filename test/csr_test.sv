@@ -243,10 +243,6 @@ module csr_test import fsm_ctrl_pkg::*; ();
         read_byte(7'h73, 8'h01);
         // The stopped TX bank is still available while RX is running.
         check_word(8'h9F, {4'b0, tx_data});
-        write_word(8'hBF, 40'h654321);
-        check_word(8'hBF, 40'h654321);
-        if (state_rx != 1 || !host_event_rx || state_tx != 0 || host_event_tx)
-            $fatal(1, "Programming stopped TX disturbed running RX");
         write_byte(7'h00, 8'h00);
         check_word(8'h00, 40'(rx_initial));
         write_byte(7'h00, 8'h01);

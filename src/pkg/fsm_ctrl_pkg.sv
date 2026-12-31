@@ -201,7 +201,6 @@ typedef struct packed {
 typedef cfg_word cfg_word_t;
 localparam int unsigned MEM_WORD_W = $bits(cfg_word_t);
 typedef logic [LUT_CFG_W-1:0] lut_cfg_t;
-typedef logic [31:0][LUT_CFG_W-1:0] lut_table_t;
 
 // One independently programmable RX pattern (70 bits).
 typedef struct packed {

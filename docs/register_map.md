@@ -189,7 +189,7 @@ For readback, write `MEM_SELECT`, then use the existing deferred `READ_REQ` proc
 | 12:8 | Input 0 index |
 | 7:0 | Truth table |
 
-All 32 LUTs are evaluated in parallel against the live decision bus. The current state's two LUT indices select their respective one-bit results. LUT 1 has branch priority over LUT 2. The winning path selects the action-table index. The selected 23-bit action is interpreted as `rx_action_t` or `tx_action_t`, as defined in [`fsm_ctrl_pkg.sv`](../src/pkg/fsm_ctrl_pkg.sv). All memory words are serialized little endian.
+The two selected LUTs are evaluated against the live decision bus. LUT 1 has branch priority over LUT 2. The winning path selects the action-table index. The selected 23-bit action is interpreted as `rx_action_t` or `tx_action_t`, as defined in [`fsm_ctrl_pkg.sv`](../src/pkg/fsm_ctrl_pkg.sv). All memory words are serialized little endian.
 
 ## Additional status and debug space (`0x71–0x7E`)
 
