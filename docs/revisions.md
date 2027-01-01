@@ -84,55 +84,8 @@ Preliminary synthesis and STA with the CMOS5L libraries yielded the following re
 | Latches, on demand | 143,883 | +24% | 8.10 | 12.68 |
 | Latches, parallel | 172,122 | +48% | 5.93 | 9.31 |
 
-In these preliminary estimates, timing with latches is comparable to the SRAM implementation at a relative area cost of +24–48%. Both variants have considerable margin at our 50 MHz (20ns) target. Parallel LUT evaluation has the better estimated timing, while evaluating only the 2 selected LUTs uses less area.
+Using latches, timing is comparable to the SRAM implementation at a relative area cost of +24–48%. Both variants have considerable margin at our 50 MHz (20ns) target. Parallel LUT evaluation has the better timing, while evaluating only the 2 selected LUTs uses less area.
 
-The large memory muxes introduce high-fanout select signals, so buffering is important for this revision. The hope is that the higher cell area is offset by more efficient floorplanning, allowing 2 FSMs to fit without the routing difficulties from revision 1.
+The large memory muxes introduce high-fanout select signals, so buffering will be important for this revision. These are pre-placement estimates, and the new FSM and latch programming interface still need to be integrated and checked through the full GDS flow. The hope is that the higher cell area is offset by more efficient floorplanning, allowing 2 FSMs to fit without the routing difficulties from revision 1.
 
 [Detailed timing and synthesis results](../demo/timing/README.md)
-
-### Parallel LUT evaluation
-
-After integrating the latch memories, the GDS flow completed with DRC, LVS and antenna checks clear. The slow corner still had setup violations. I tried evaluating all 32 LUTs in parallel to remove the LUT config lookup from the state-dependent path. This trial also changed how the programming and runtime read addresses were selected.
-
-| Metric | On demand | Parallel |
-| --- | ---: | ---: |
-| LUT evaluators per engine | 2 | 32 |
-| Placement utilization | 33.36% | 44.20% |
-| Routed wire length (µm) | 1,185,246 | 1,793,329 |
-| Worst setup slack (ns) | -3.72 | -4.89 |
-| Worst hold slack (ns) | 0.102 | -0.017 |
-| Setup violations | 320 | 320 |
-| Slew violations | 718 | 1,650 |
-
-Despite the better preliminary timing, the parallel configuration increased utilization and wire length substantially, and timing worsened after PNR. DRC, LVS and antenna checks still passed, but a single hold violation caused the hardening job to fail. The changes were reverted in favor of evaluating only the 2 selected LUTs.
-
-### One-hot memory reads
-
-Tracing the critical path revealed that a large portion of the delay was due to the buffers distributing memory addresses. A 32x36 memory implemented as bitwise muxes requires 36 parallel 32-to-1 muxes. In the routed design, one state address bit drives 288 mux select pins through 48 buffers and inverters. Roughly 5.6ns of the 7.1ns spent reading the state word and distributing the LUT address is due to buffering.
-
-Examining where the 3,813 fanout repair buffers in the original routed latch design were used yielded the following distribution, based on their primary downstream loads.
-
-| Destination | Buffers | Share |
-| --- | ---: | ---: |
-| Latch write data | 933 | 24.5% |
-| Latch write enables | 863 | 22.6% |
-| Memory read mux selects | 600 | 15.7% |
-| Other mux selects | 69 | 1.8% |
-| Flip-flop reset | 181 | 4.7% |
-| Other and mixed logic | 1,167 | 30.6% |
-
-Roughly 63% of the fanout repair buffers are directly associated with the latch memories. The write enables already use one-hot row decoding, and the shared write data bus drives a large number of latches. Since programming occurs during startup, I am prioritizing the read muxes as their buffers contribute directly to runtime timing.
-
-We can instead decode the 5b address into a one-hot 32b row select. Each word is masked with its corresponding select bit and the resulting words are ORed together. Each read port still returns the entire word combinationally, but the decoded row select is shared across all of its bits.
-
-An isolated synthesis and STA comparison of the read logic yielded the following results using the CMOS5L libraries.
-
-| Memory | Mux area (µm²) | One-hot area (µm²) | Mux delay (ns) | One-hot delay (ns) |
-| --- | ---: | ---: | ---: | ---: |
-| State (32x36) | 14,748 | 9,825 | 2.19 | 2.45 |
-| LUT (32x23, 2 read ports) | 19,336 | 12,849 | 1.86 | 1.95 |
-| Action (32x23) | 9,508 | 6,420 | 1.99 | 1.74 |
-
-The read logic area is reduced by roughly 33%, though there is little change in the estimated delay. The main goal of this change is to reduce address fanout and the number of buffers needed during PNR, which account for much of the delay in the original routed design. The area estimates exclude the latches, and delay was measured at the slow corner before placement and routing.
-
-Synthesizing the full design with one-hot reads reduces mapped cell area from 385,578µm² to 353,633µm² (8.3%), retaining all 5,248 latches. All 3 memory banks now use one-hot reads. The next GDS run will determine if the new read structure translates to less buffering and better timing after PNR.
