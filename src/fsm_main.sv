@@ -133,7 +133,7 @@ wire [2:0] rx_index_map [7:0], tx_index_map [7:0];
 // output enable mask: which pads TX is allowed to drive
 // open_drain_mask: which pads are open drain
 logic [7:0] output_enable_mask, open_drain_mask;
-// RX path can check header patterns
+// RX pattern configs with masks trimmed to their configured lengths.
 rx_pattern_csr_t [2:0] rx_patterns;
 // TX clock generator output for master control
 logic [15:0] tx_clk_period;
@@ -150,7 +150,14 @@ assign bit_order_map_rx = cfg_rx.bit_order_map;
 assign bit_order_map_tx = cfg_tx.bit_order_map;
 assign output_enable_mask = cfg_uio_oe;
 assign open_drain_mask = cfg_tx.open_drain_mask;
-assign rx_patterns = cfg_rx.patterns;
+// These CSRs are static during execution, so prepare each effective mask
+// before the selected action chooses the next pattern.
+for (genvar p = 0; p < 3; p++) begin : gen_pattern_config
+    assign rx_patterns[p].value = cfg_rx.patterns[p].value;
+    assign rx_patterns[p].length = cfg_rx.patterns[p].length;
+    assign rx_patterns[p].mask = cfg_rx.patterns[p].mask &
+                                 (32'hffff_ffff >> (6'd32 - cfg_rx.patterns[p].length));
+end
 assign tx_clk_period = cfg_tx.clk_period;
 assign tx_clk_en = cfg_tx.clk_en;
 assign tx_clk_idle = cfg_tx.clk_idle;
@@ -193,8 +200,8 @@ misc_t misc_rx, misc_tx;
 logic flag1_rx, flag1_tx;
 logic rx_bit_accepted;
 logic pattern_match_rx;
-match_sel_e rx_match_sel;
-rx_pattern_csr_t selected_pattern;
+match_sel_e rx_match_sel, next_match_sel;
+rx_pattern_csr_t selected_pattern, pattern_fetch;
 logic [3:0] bit_count_inc_rx, bit_count_inc_tx;
 logic rx_capacity_ready;
 logic tx_parallelizer_ready, tx_out_stream_ready, tx_out_stream_valid, tx_group_available;
@@ -322,7 +329,7 @@ rx_serializer u_rx_serializer (
 );
 
 // RX pattern matcher observes the same accepted bits as the RX bit counter.
-rx_pattern u_rx_pattern (
+rx_pattern #(.MASK_PRETRIMMED(1'b1)) u_rx_pattern (
     .clk(clk),
     .rst_n(rst_n),
     .rx_bit(rx_out_stream),
@@ -333,24 +340,31 @@ rx_pattern u_rx_pattern (
     .pattern_match(pattern_match_rx)
 );
 
-// The selected match is a registered decision, since it feeds both FSM LUTs.
+// Prefetch the next pattern from the current RX action. Capturing it on
+// the action's execution edge keeps the comparator aligned with the old
+// registered selector, with no pattern mux on its input path.
+always_comb begin
+    next_match_sel = rx_match_sel;
+    if (rx_execute)
+        next_match_sel = rx_action.match_sel;
+    case (next_match_sel)
+        MATCH_PATTERN1: pattern_fetch = rx_patterns[0];
+        MATCH_PATTERN2: pattern_fetch = rx_patterns[1];
+        MATCH_PATTERN3: pattern_fetch = rx_patterns[2];
+        default: pattern_fetch = '0;
+    endcase
+end
+
+// Keep the held selection up to date during programming as well. The
+// existing startup cycle gives the fetched pattern time to settle.
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         rx_match_sel <= MATCH_PATTERN1;
-    end else if (rx_execute) begin
-        rx_match_sel <= rx_action.match_sel;
+        selected_pattern <= '0;
+    end else begin
+        rx_match_sel <= next_match_sel;
+        selected_pattern <= pattern_fetch;
     end
-end
-
-// Select the pattern before the shared comparator. The zero-length default
-// disables matching for MATCH_CRC until a CRC checker is implemented.
-always_comb begin
-    case (rx_match_sel)
-        MATCH_PATTERN1: selected_pattern = rx_patterns[0];
-        MATCH_PATTERN2: selected_pattern = rx_patterns[1];
-        MATCH_PATTERN3: selected_pattern = rx_patterns[2];
-        default: selected_pattern = '0;
-    endcase
 end
 
 // TX Parallelizer

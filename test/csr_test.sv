@@ -302,6 +302,41 @@ module csr_test import fsm_ctrl_pkg::*; ();
         @(posedge clk); #1;
         if (state_rx != 2 || host_event_rx) $fatal(1, "Successor did not execute on the next cycle");
 
+        // The pattern selected by an RX action must be available immediately
+        // after that action's edge, with bits beyond its length masked out.
+        reset_chip();
+        write_byte(7'h1F, 8'hA5);
+        write_byte(7'h23, 8'hFF);
+        write_byte(7'h27, 8'h03);
+        write_byte(7'h28, 8'hC3);
+        write_byte(7'h2C, 8'hFF);
+        write_byte(7'h30, 8'h05);
+        rx_initial = '0;
+        rx_initial.action3_idx = 5'd1;
+        rx_action = '0;
+        rx_action.match_sel = MATCH_PATTERN2;
+        write_word(8'h00, 40'(rx_initial));
+        write_word(8'h41, 40'(rx_action));
+        write_byte(7'h00, 8'h01);
+        @(posedge clk); #1;
+        if (dut.selected_pattern !== {32'hA5, 32'h07, 6'd3})
+            $fatal(1, "Initial prefetched pattern incorrect");
+        @(posedge clk); #1;
+        if (dut.selected_pattern !== {32'hC3, 32'h1F, 6'd5})
+            $fatal(1, "Action did not prefetch the next pattern");
+        write_byte(7'h00, 8'h00);
+        write_byte(7'h28, 8'hEE);
+        write_byte(7'h30, 8'h02);
+        rx_action.match_sel = MATCH_CRC;
+        write_word(8'h41, 40'(rx_action));
+        write_byte(7'h00, 8'h01);
+        @(posedge clk); #1;
+        if (dut.selected_pattern !== {32'hEE, 32'h03, 6'd2})
+            $fatal(1, "Stopped pattern configuration was not refreshed");
+        @(posedge clk); #1;
+        if (dut.selected_pattern !== '0 || dut.pattern_match_rx)
+            $fatal(1, "Reserved CRC selection did not disable pattern matching");
+
         $display("PASS: CSR mapping, handshakes, latch memory banks and commit, reset, protection, state execution");
         $finish;
     end

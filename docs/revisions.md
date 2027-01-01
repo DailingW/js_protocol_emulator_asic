@@ -203,3 +203,41 @@ I compared the two versions with the original 36b architecture using the same lo
 | Slow core setup slack with both FSMs enabled and programming idle (ns) | +2.50 | +1.63 | +2.50 |
 
 Prefetching the state word and LUTs improves the overall slow corner by roughly 1.45ns for a 2.4% increase in synthesized area, with almost identical buffer counts. The state-only version has a smaller area cost, but its setup slack does not improve. I'm keeping the full prefetch for revision 3. These results use global routing estimates, so detailed routing and physical signoff still need to be checked.
+
+The full GDS flow completed for revision 3 with DRC, LVS, antenna, hold and capacitance checks clear. Setup and slew violations remain at the slow corner, but there are far fewer violating endpoints than before.
+
+| Post-route metric | Revision 2 (original) | Revision 3 |
+| --- | ---: | ---: |
+| Routed wire length (µm) | 1,185,246 | 1,215,956 |
+| Timing repair buffers | 5,847 | 5,955 |
+| Worst setup slack (ns) | -3.72 | -2.92 |
+| Total negative setup slack (ns) | -759.19 | -25.73 |
+| Setup violations | 320 | 35 |
+| Slow slew violations | 718 | 650 |
+| Worst hold slack (ns) | +0.102 | +0.101 |
+| Worst setup slack with programming idle and FSMs enabled (ns) | -1.07 | -0.60 |
+
+All 35 remaining setup violations originate from `rx_match_sel[1]`. The longest path passes through the pattern selector, comparator, TX LUT evaluation and successor instruction fetch into the CSR readback register. With programming idle, the worst path goes through the TX action memory to the TX bit counter. The remaining runtime timing issue is now concentrated around pattern matching and its use in the FSM decision bus.
+
+### Pattern prefetch
+
+The RX pattern selector was previously a 2b register that selected a 70b pattern config during the following cycle. Pattern selection, comparison and distribution of the match signal account for roughly 5.9ns of the 20.1ns runtime critical path. Similar to instruction prefetch, the current RX action can select the next pattern and register the full config on the same edge as the old selector. The effective masks are computed from the static CSRs before selecting the pattern, so the runtime comparator directly uses the registered value, mask and length.
+
+The 650 slew violations in the routed instruction-prefetch design correspond to 146 nets. 327 pins have slews between 0.75 and 0.85ns, while 89 are above 1ns. The worst net (1.53ns) is part of the latch write-data distribution, and several other violations occur on the runtime enables and memory address logic.
+
+Using the same local flow through initial global routing yielded the following results.
+
+| Metric | Instruction prefetch | Instruction and pattern prefetch |
+| --- | ---: | ---: |
+| Synthesized cell area (µm²) | 395,480 | 400,040 |
+| Cell area after CTS repair (µm²) | 459,909 | 465,608 |
+| Timing repair buffers | 5,888 | 5,944 |
+| Global routing wire length (µm) | 1,684,476 | 1,700,481 |
+| Slow setup slack (ns) | +0.86 | +1.18 |
+| Slow core setup slack with programming idle (ns) | +2.50 | +2.24 |
+| Fast hold slack (ns) | +0.099 | +0.108 |
+| Slow slew violations | 26 | 25 |
+
+The update improves overall slow-corner slack by 0.32ns with a 1.2% area increase. The runtime path now ends at the selected pattern register, so the wide pattern mux has been moved to the previous cycle. All 25 demos, RTL, CSR and synthesized gate-level tests passed.
+
+I also tried explicitly including the slow corner in `PNR_CORNERS`. The resulting ODBs were identical, since the resizer was already loading all 3 corners. Increasing `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` from 30 to 45 inserted 57 additional buffers during post-global-routing design repair but gave essentially the same setup and hold slack, with 28 and 30 slow slew violations respectively. I kept the existing flow constraints for the next harden.

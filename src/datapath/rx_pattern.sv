@@ -1,6 +1,8 @@
 // Rolling matcher for the serialized RX stream, with a 1..32-bit pattern.
 // The pattern and mask are right-aligned; the newest received bit is bit 0.
-module rx_pattern (
+module rx_pattern #(
+    parameter bit MASK_PRETRIMMED = 1'b0
+)(
     input logic clk,
     input logic rst_n,
     input logic rx_bit,
@@ -18,7 +20,8 @@ logic length_valid;
 
 assign length_valid = (pattern_length >= 6'd1) && (pattern_length <= 6'd32);
 // Only the specified number of most recent bits belongs to the pattern.
-assign active_mask = pattern_mask & (32'hffff_ffff >> (6'd32 - pattern_length));
+assign active_mask = MASK_PRETRIMMED ? pattern_mask :
+                     (pattern_mask & (32'hffff_ffff >> (6'd32 - pattern_length)));
 assign pattern_match = length_valid && (valid_count >= pattern_length) &&
                        (((window ^ pattern) & active_mask) == 32'b0);
 
