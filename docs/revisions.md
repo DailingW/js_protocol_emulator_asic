@@ -84,8 +84,98 @@ Preliminary synthesis and STA with the CMOS5L libraries yielded the following re
 | Latches, on demand | 143,883 | +24% | 8.10 | 12.68 |
 | Latches, parallel | 172,122 | +48% | 5.93 | 9.31 |
 
-Using latches, timing is comparable to the SRAM implementation at a relative area cost of +24–48%. Both variants have considerable margin at our 50 MHz (20ns) target. Parallel LUT evaluation has the better timing, while evaluating only the 2 selected LUTs uses less area.
+In these preliminary estimates, timing with latches is comparable to the SRAM implementation at a relative area cost of +24–48%. Both variants have considerable margin at our 50 MHz (20ns) target. Parallel LUT evaluation has the better estimated timing, while evaluating only the 2 selected LUTs uses less area.
 
-The large memory muxes introduce high-fanout select signals, so buffering will be important for this revision. These are pre-placement estimates, and the new FSM and latch programming interface still need to be integrated and checked through the full GDS flow. The hope is that the higher cell area is offset by more efficient floorplanning, allowing 2 FSMs to fit without the routing difficulties from revision 1.
+The large memory muxes introduce high-fanout select signals, so buffering is important for this revision. The hope is that the higher cell area is offset by more efficient floorplanning, allowing 2 FSMs to fit without the routing difficulties from revision 1.
 
 [Detailed timing and synthesis results](../demo/timing/README.md)
+
+### Parallel LUT evaluation [DEAD END]
+
+After integrating the latch memories, the GDS flow completed with DRC, LVS and antenna checks clear. The slow corner still had setup violations. I tried evaluating all 32 LUTs in parallel to remove the LUT config lookup from the state-dependent path. This trial also changed how the programming and runtime read addresses were selected.
+
+| Metric | On demand | Parallel |
+| --- | ---: | ---: |
+| LUT evaluators per engine | 2 | 32 |
+| Placement utilization | 33.36% | 44.20% |
+| Routed wire length (µm) | 1,185,246 | 1,793,329 |
+| Worst setup slack (ns) | -3.72 | -4.89 |
+| Worst hold slack (ns) | 0.102 | -0.017 |
+| Setup violations | 320 | 320 |
+| Slew violations | 718 | 1,650 |
+
+Despite the better preliminary timing, the parallel configuration increased utilization and wire length substantially, and timing worsened after PNR. DRC, LVS and antenna checks still passed, but a single hold violation caused the hardening job to fail. The changes were reverted in favor of evaluating only the 2 selected LUTs.
+
+### One-hot memory reads [DEAD END]
+
+Tracing the critical path revealed that a large portion of the delay was due to the buffers distributing memory addresses. A 32x36 memory implemented as bitwise muxes requires 36 parallel 32-to-1 muxes. In the routed design, one state address bit drives 288 mux select pins through 48 buffers and inverters. Roughly 5.6ns of the 7.1ns spent reading the state word and distributing the LUT address is due to buffering.
+
+Examining where the 3,813 fanout repair buffers in the original routed latch design were used yielded the following distribution, based on their primary downstream loads.
+
+| Destination | Buffers | Share |
+| --- | ---: | ---: |
+| Latch write data | 933 | 24.5% |
+| Latch write enables | 863 | 22.6% |
+| Memory read mux selects | 600 | 15.7% |
+| Other mux selects | 69 | 1.8% |
+| Flip-flop reset | 181 | 4.7% |
+| Other and mixed logic | 1,167 | 30.6% |
+
+Roughly 63% of the fanout repair buffers are directly associated with the latch memories. The write enables already use one-hot row decoding, and the shared write data bus drives a large number of latches. Since programming occurs during startup, I am prioritizing the read muxes as their buffers contribute directly to runtime timing.
+
+We can instead decode the 5b address into a one-hot 32b row select. Each word is masked with its corresponding select bit and the resulting words are ORed together. Each read port still returns the entire word combinationally, but the decoded row select is shared across all of its bits.
+
+An isolated synthesis and STA comparison of the read logic yielded the following results using the CMOS5L libraries.
+
+| Memory | Mux area (µm²) | One-hot area (µm²) | Mux delay (ns) | One-hot delay (ns) |
+| --- | ---: | ---: | ---: | ---: |
+| State (32x36) | 14,748 | 9,825 | 2.19 | 2.45 |
+| LUT (32x23, 2 read ports) | 19,336 | 12,849 | 1.86 | 1.95 |
+| Action (32x23) | 9,508 | 6,420 | 1.99 | 1.74 |
+
+The read logic area is reduced by roughly 33%, though there is little change in the estimated delay. The main goal of this change is to reduce address fanout and the number of buffers needed during PNR, which account for much of the delay in the original routed design. The area estimates exclude the latches, and delay was measured at the slow corner before placement and routing.
+
+Synthesizing the full design with one-hot reads reduced mapped cell area from 385,578µm² to 353,633µm² (8.3%), retaining all 5,248 latches. I tried this approach for all 3 memory banks and increased `MAX_FANOUT_CONSTRAINT` from 8 to 12 for the next GDS run.
+
+| Metric | Original muxes | One-hot reads |
+| --- | ---: | ---: |
+| Placement utilization | 33.36% | 34.89% |
+| Routed wire length (µm) | 1,185,246 | 1,525,726 |
+| Fanout repair buffers | 3,813 | 4,090 |
+| Buffers driving memory read selection | 600 | 1,114 |
+| Worst setup slack (ns) | -3.72 | -5.48 |
+| Worst setup slack with programming idle and FSMs enabled (ns) | -1.07 | -2.78 |
+| Setup violations | 320 | 329 |
+| Slew violations | 718 | 1,698 |
+| Hold violations | 0 | 1 |
+
+Though each decoded state row select now drives just 36 gates, there are 32 of these signals per read port that need to be distributed. The total number of read selection buffers increased, as did wire length and runtime delay. The write buffer counts were almost identical. DRC, LVS and antenna checks passed, but a 3ps hold violation in the RX FIFO caused hardening to fail. The one-hot reads and fanout constraint change were reverted.
+
+### Inline LUT configurations
+
+Another approach is to put the LUT configs back in the state word and keep only the action table compressed. This results in a 72b state word (2 23b LUT configs, 2 5b jump targets, 3 5b action pointers and 1b advance). The total memory per engine increases from 2,624b to 3,040b, but the dual-port LUT table and its read muxes are eliminated from the execution path.
+
+| State word | Memory bits per engine | Estimated execution logic and storage area (µm²) | Slow delay (ns) |
+| --- | ---: | ---: | ---: |
+| 36b (compressed) | 2,624 | 123,630 | 8.14 |
+| 72b (inline LUTs) | 3,040 | 125,858 | 6.19 |
+| 90b (inline actions) | 3,616 | 156,640 | 6.96 |
+| 126b (inline both) | 4,032 | 163,998 | 5.22 |
+
+These preliminary estimates exclude programming logic and routing. The 72b option has a relatively small area cost and removes a full memory lookup. The SPI staging register was increased to 72b and the [demo images](../demo/README.md) updated to program the wider state words. All 25 protocol demos and the RTL and CSR tests passed.
+
+I also ran both the original mux-based design and the 72b design locally through synthesis, placement, CTS and initial global routing with the same 8x4 floorplan and configuration.
+
+| Metric | 36b state | 72b state |
+| --- | ---: | ---: |
+| Synthesized cell area (µm²) | 386,071 | 411,210 |
+| Cell area after CTS repair (µm²) | 450,621 | 481,451 |
+| Timing repair buffers | 5,890 | 6,583 |
+| Global routing wire length (µm) | 1,644,552 | 1,899,324 |
+| Typical setup slack (ns) | +2.15 | +2.10 |
+| Slow setup slack (ns) | -0.59 | -0.58 |
+| Fast hold slack (ns) | +0.096 | +0.092 |
+| Slow slew violations | 0 | 176 |
+| Slow core setup slack with both FSMs enabled and programming idle (ns) | +2.50 | +2.37 |
+
+The wider state memory eliminates a lookup but also increases the amount of state memory that needs to be routed. The full design shows little timing improvement at this stage, with higher utilization and buffering. Both runs stopped before post-global-routing repair and detailed routing, so these are estimated timings from global routing parasitics.
