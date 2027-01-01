@@ -179,3 +179,27 @@ I also ran both the original mux-based design and the 72b design locally through
 | Slow core setup slack with both FSMs enabled and programming idle (ns) | +2.50 | +2.37 |
 
 The wider state memory eliminates a lookup but also increases the amount of state memory that needs to be routed. The full design shows little timing improvement at this stage, with higher utilization and buffering. Both runs stopped before post-global-routing repair and detailed routing, so these are estimated timings from global routing parasitics.
+
+## Revision 3 – Instruction prefetch
+
+The previous experiments changed the memory structure but struggled with the amount of buffering required after PNR. I returned to the 36b state words and am investigating registering the current instruction. Once the LUTs of the current state have been evaluated, both the next state and selected action are known. The next state and LUT configs can be fetched at the same time as the action word and its datapath logic settle. The rising edge registers the next instruction and executes the current action.
+
+The existing one-cycle startup delay is used to load the initial instruction, including when an engine is stopped and later re-enabled. There is no extra execution cycle for state transitions, and the programming interface is identical to revision 2's original compressed format. The full prefetch adds 72b of registers per engine (26b of state fields and 2 23b LUT configs). I also compared a state-only prefetch, which registers the 36b state word and evaluates the LUTs using the existing combinational LUT memory reads.
+
+Both variants passed all 25 protocol demos and the RTL and CSR tests, including resuming with a reprogrammed instruction. The full prefetch also passed the synthesized gate-level tests.
+
+I compared the two versions with the original 36b architecture using the same local flow through CTS repair and initial global routing.
+
+| Metric | Original | State only | State and LUTs |
+| --- | ---: | ---: | ---: |
+| Extra registers (both engines) | 0 | 72 | 144 |
+| Synthesized cell area (µm²) | 386,071 | 389,557 | 395,480 |
+| Cell area after CTS repair (µm²) | 450,621 | 453,515 | 459,909 |
+| Timing repair buffers | 5,890 | 5,851 | 5,888 |
+| Global routing wire length (µm) | 1,644,552 | 1,650,024 | 1,684,476 |
+| Typical setup slack (ns) | +2.15 | +2.19 | +2.32 |
+| Slow setup slack (ns) | -0.59 | -0.59 | +0.86 |
+| Fast hold slack (ns) | +0.096 | +0.095 | +0.099 |
+| Slow core setup slack with both FSMs enabled and programming idle (ns) | +2.50 | +1.63 | +2.50 |
+
+Prefetching the state word and LUTs improves the overall slow corner by roughly 1.45ns for a 2.4% increase in synthesized area, with almost identical buffer counts. The state-only version has a smaller area cost, but its setup slack does not improve. I'm keeping the full prefetch for revision 3. These results use global routing estimates, so detailed routing and physical signoff still need to be checked.

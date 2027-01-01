@@ -47,12 +47,13 @@ logic default_advance_rx, default_advance_tx;
 logic [1:0] action_sel_rx, action_sel_tx;
 logic [ACTION_W-1:0] action_rx, action_tx;
 
-// Reads are combinational at the current state. Retain the original
-// one-cycle startup delay so run-control and datapath timing are unchanged.
+// The existing one-cycle startup delay also primes the prefetch registers
+// with the current state's instruction before the first execution edge.
 assign rx_execute = rst_n && rx_en && rx_run_q && !mem_rx_prog_en;
 assign tx_execute = rst_n && tx_en && tx_run_q && !mem_tx_prog_en;
 
 fsm_mem u_state_mem_rx (
+    .clk(clk),
     .rst_n(rst_n),
     .prog_en(mem_rx_prog_en && !rx_en),
     .wr_en(mem_wr_en),
@@ -60,7 +61,7 @@ fsm_mem u_state_mem_rx (
     .prog_addr(mem_addr),
     .wr_data(mem_wdata),
     .prog_rdata(mem_rx_rdata),
-    .state_addr(state_rx),
+    .fetch_addr(next_state_rx),
     .action_sel(action_sel_rx),
     .lut1_cfg(lut1_cfg_rx),
     .lut2_cfg(lut2_cfg_rx),
@@ -71,6 +72,7 @@ fsm_mem u_state_mem_rx (
 );
 
 fsm_mem u_state_mem_tx (
+    .clk(clk),
     .rst_n(rst_n),
     .prog_en(mem_tx_prog_en && !tx_en),
     .wr_en(mem_wr_en),
@@ -78,7 +80,7 @@ fsm_mem u_state_mem_tx (
     .prog_addr(mem_addr),
     .wr_data(mem_wdata),
     .prog_rdata(mem_tx_rdata),
-    .state_addr(state_tx),
+    .fetch_addr(next_state_tx),
     .action_sel(action_sel_tx),
     .lut1_cfg(lut1_cfg_tx),
     .lut2_cfg(lut2_cfg_tx),

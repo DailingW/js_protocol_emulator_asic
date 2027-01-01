@@ -3,6 +3,7 @@
 // Configuration memory for one RX or TX engine. The state and action
 // tables each have one read port, and the LUT table has two.
 module fsm_mem import fsm_ctrl_pkg::*; (
+    input  logic        clk,
     input  logic        rst_n,
 
     // Program or read back a whole word while the engine is stopped.
@@ -14,9 +15,10 @@ module fsm_mem import fsm_ctrl_pkg::*; (
     input  logic [MEM_WORD_W-1:0] wr_data,
     output logic [MEM_WORD_W-1:0] prog_rdata,
 
-    // Runtime reads are combinational. The FSM evaluates both LUTs and
-    // drives action_sel: 0 = A1, 1 = A2, 2 = default, 3 = no action.
-    input  state_t      state_addr,
+    // Fetch the successor's state and LUTs while the current instruction
+    // selects its action. The FSM supplies the held state during startup.
+    input  state_t      fetch_addr,
+    // 0 = A1, 1 = A2, 2 = default, 3 = no action.
     input  logic [1:0]  action_sel,
     output lut_cfg_t    lut1_cfg,
     output lut_cfg_t    lut2_cfg,
@@ -26,14 +28,15 @@ module fsm_mem import fsm_ctrl_pkg::*; (
     output logic [ACTION_W-1:0] action
 );
     cfg_word_t state_word;
+    cfg_word_t current_word;
     logic [4:0] action_addr;
     logic [1:0][4:0] lut_rd_addr;
     logic [1:0][LUT_CFG_W-1:0] lut_rd_data;
     logic [ACTION_W-1:0] action_rd_data;
 
-    assign default_advance = state_word.default_advance;
-    assign jump_target1 = state_word.jump_target1;
-    assign jump_target2 = state_word.jump_target2;
+    assign default_advance = current_word.default_advance;
+    assign jump_target1 = current_word.jump_target1;
+    assign jump_target2 = current_word.jump_target2;
 
     latch_mem_32 #(
         .DATA_WIDTH(MEM_WORD_W),
@@ -44,7 +47,7 @@ module fsm_mem import fsm_ctrl_pkg::*; (
         .wr_en   (wr_en),
         .wr_addr (prog_addr),
         .wr_data (wr_data),
-        .rd_addr (prog_en ? prog_addr : state_addr),
+        .rd_addr (prog_en ? prog_addr : fetch_addr),
         .rd_data (state_word)
     );
 
@@ -52,8 +55,6 @@ module fsm_mem import fsm_ctrl_pkg::*; (
     // for programming readback, which only takes place while stopped.
     assign lut_rd_addr[0] = prog_en ? prog_addr : state_word.lut1_idx;
     assign lut_rd_addr[1] = state_word.lut2_idx;
-    assign lut1_cfg = lut_rd_data[0];
-    assign lut2_cfg = lut_rd_data[1];
 
     latch_mem_32 #(
         .DATA_WIDTH(LUT_CFG_W),
@@ -68,12 +69,22 @@ module fsm_mem import fsm_ctrl_pkg::*; (
         .rd_data (lut_rd_data)
     );
 
+    // Register the successor and its LUT definitions on the same edge
+    // that executes the current action. During programming these registers
+    // may hold readback data, so fsm_main waits one cycle after enabling
+    // an engine to load the current instruction before executing it.
+    always_ff @(posedge clk) begin
+        current_word <= state_word;
+        lut1_cfg <= lut_rd_data[0];
+        lut2_cfg <= lut_rd_data[1];
+    end
+
     // Only the winning action needs to be read from memory.
     always_comb begin
         case (action_sel)
-            2'd0: action_addr = state_word.action1_idx;
-            2'd1: action_addr = state_word.action2_idx;
-            default: action_addr = state_word.action3_idx;
+            2'd0: action_addr = current_word.action1_idx;
+            2'd1: action_addr = current_word.action2_idx;
+            default: action_addr = current_word.action3_idx;
         endcase
     end
 

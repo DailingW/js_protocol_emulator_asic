@@ -274,6 +274,34 @@ module csr_test import fsm_ctrl_pkg::*; ();
         check_word(8'h21, 40'b0);
         check_word(8'hC1, 40'b0);
         read_byte(7'h72, 0);
+
+        // Change the stopped engine's current state and LUT configuration.
+        // The first execution after resume must use the new instruction,
+        // including the new LUT and action index, without a stale prefetch.
+        rx_initial = '0;
+        rx_initial.lut1_idx = 5'd1;
+        rx_initial.jump_target1 = 5'd1;
+        write_word(8'h00, 40'(rx_initial));
+        write_byte(7'h00, 8'h01);
+        repeat (3) @(posedge clk);
+        #1;
+        if (state_rx != 0 || host_event_rx) $fatal(1, "Initial false LUT did not hold");
+        write_byte(7'h00, 8'h00);
+        rx_initial.jump_target1 = 5'd2;
+        rx_initial.action1_idx = 5'd1;
+        rx_action = '0;
+        rx_action.host_event = 1;
+        write_word(8'h41, 40'(rx_action));
+        write_word(8'h21, 40'hFF);
+        write_word(8'h00, 40'(rx_initial));
+        write_byte(7'h00, 8'h01);
+        @(posedge clk); #1;
+        if (state_rx != 0 || host_event_rx) $fatal(1, "Resume executed before prefetch");
+        @(posedge clk); #1;
+        if (state_rx != 2 || !host_event_rx) $fatal(1, "Resume used a stale instruction");
+        @(posedge clk); #1;
+        if (state_rx != 2 || host_event_rx) $fatal(1, "Successor did not execute on the next cycle");
+
         $display("PASS: CSR mapping, handshakes, latch memory banks and commit, reset, protection, state execution");
         $finish;
     end
