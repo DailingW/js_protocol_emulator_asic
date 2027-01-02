@@ -241,3 +241,28 @@ Using the same local flow through initial global routing yielded the following r
 The update improves overall slow-corner slack by 0.32ns with a 1.2% area increase. The runtime path now ends at the selected pattern register, so the wide pattern mux has been moved to the previous cycle. All 25 demos, RTL, CSR and synthesized gate-level tests passed.
 
 I also tried explicitly including the slow corner in `PNR_CORNERS`. The resulting ODBs were identical, since the resizer was already loading all 3 corners. Increasing `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` from 30 to 45 inserted 57 additional buffers during post-global-routing design repair but gave essentially the same setup and hold slack, with 28 and 30 slow slew violations respectively. I kept the existing flow constraints for the next harden.
+
+Further tracing showed that all 146 nets with slow-corner slew violations were over 100µm long. Their median length was 407µm, compared to 11µm across the design. The worst net was a 1,255µm write-data distribution wire driven by a `buf_1`, with 1.53ns slew. The flow's dedicated wire-length repair limits were both set to 0. I tried limiting wire length during the post-GRT design repair of the pattern-prefetch build.
+
+| `GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH` (µm) | Timing repair buffers | Slow slew violations | Slow setup slack (ns) | Fast hold slack (ns) |
+| --- | ---: | ---: | ---: | ---: |
+| 0 (original) | 6,080 | 28 | +1.25 | +0.108 |
+| 400 | 6,277 | 3 | +1.26 | +0.052 |
+| 300 | 6,637 | 0 | +1.26 | +0.038 |
+
+The 400µm limit is a more promising compromise than increasing the slew margin. It adds roughly 200 buffers and clears most of the estimated slew violations, though hold margin is reduced. These are estimates after global-route design repair, and the configuration change is still experimental.
+
+The full GDS flow with pattern prefetch and the original wire-length setting completed successfully. DRC, LVS, antenna, capacitance and hold checks passed.
+
+| Post-route metric | Instruction prefetch | Instruction and pattern prefetch |
+| --- | ---: | ---: |
+| Routed wire length (µm) | 1,215,956 | 1,238,866 |
+| Timing repair buffers | 5,955 | 6,092 |
+| Worst setup slack (ns) | -2.92 | -2.78 |
+| Total negative setup slack (ns) | -25.73 | -66.47 |
+| Setup violations | 35 | 38 |
+| Slow slew violations | 650 | 673 |
+| Worst hold slack (ns) | +0.101 | +0.106 |
+| Worst setup slack with programming idle and FSMs enabled (ns) | -0.60 | -1.42 |
+
+The critical path has shifted to the prefetched pattern register. All 38 setup violations originate from `core_rst_n`, and the longest runtime path starts at the RX cycle counter, evaluates a LUT and fetches the action's match selection before loading the pattern register. Pattern prefetch has moved the delay into the preceding cycle, with little overall timing benefit in the routed design. The number of slew violations increased slightly, but the worst slew improved from 1.53ns to 1.17ns.
